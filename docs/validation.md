@@ -1,5 +1,17 @@
 # Validation status · 25 September 2026
 
+## Antigravity, Devin and menu bar filters, 13 December 2026
+
+Juicebars 0.1.19 (build 23, tag `v0.1.19` at `6bb9f8b`) passed 342 Swift tests with nine optional skips, 13 collector tests, nine validation-script tests and all four release benchmarks. The macOS CI job passed on the tagged commit. The first debug run exposed a race in a test that cancelled an import before its initial cache write had finished. It now waits for the first publish to return. A separate test still cancels a queued write and checks that the prior cache survives.
+
+Local checks covered the source package, direct-download build, English and German tray layouts under both scrollbar preferences, isolated restart persistence and macOS 14 deployment targets. Runtime testing used macOS 27.0.1 on Apple Silicon. The offscreen AX tree was unavailable. VoiceOver interaction and macOS 14 runtime remain unverified. The native settings view was reviewed with fixtures. The regenerated website and help page passed image decoding and horizontal overflow checks at 390 and 1280 CSS pixels.
+
+Apple accepted the app and DMG for notarization. Both passed stapling and Gatekeeper checks. The installer copy, both SHA-256 checksums and the archive signature against the previous app’s embedded public key were verified. Two archive-signing checks completed unattended. All four draft downloads and public prerelease downloads matched the originals byte for byte.
+
+The installed 0.1.18 updated through Sparkle and relaunched as 0.1.19. The version-specific feed was supplied only as an argument to the old process. The new installation uses the normal stable URL, and the automatic update preference was preserved. The five stored configuration groups stayed byte-identical across the update. Both usage caches retained their day counts. Backup comparison accounted for every historical observation, including normal retention and thinning. All existing accounts returned fresh readings.
+
+After the update, Accounts detected both new providers. Saving them through the app produced four Antigravity limits via the T3 Code installation and two Devin limits from local status. The live menu bar exposed the chosen weekly and individual lines. Switching display settings persisted the existing five-minute refresh migration. The same tested release was promoted to stable, and the latest feed served the verified archive for build 23.
+
 ## Profile-specific Claude sign-in recovery, 17 November 2026
 
 Claude's missing-limit response offered configuration and the provider page but omitted the profile-specific sign-in command. The regression first failed with those two actions instead of the expected Copy command action, then passed after adding the command as optional recovery. The error remains an unsupported-source failure; missing limits do not prove an expired login. The editor now shows only the selected provider's setup instructions and installation link, with the full command on its own line.
