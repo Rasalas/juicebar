@@ -12,6 +12,8 @@ public struct ProviderRegistry: Sendable {
         switch kind {
         case .codex: return CodexProvider()
         case .claude: return ClaudeProvider()
+        case .antigravity: return AntigravityProvider()
+        case .devin: return DevinProvider()
         default: return APIProvider()
         }
     }

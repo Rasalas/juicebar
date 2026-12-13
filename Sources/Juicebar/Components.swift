@@ -19,6 +19,8 @@ enum Palette {
         switch kind {
         case .codex: return dynamic(rgb(0.16, 0.39, 0.78), rgb(0.42, 0.66, 1))
         case .claude: return dynamic(rgb(0.73, 0.38, 0.26), rgb(0.93, 0.62, 0.45))
+        case .antigravity: return dynamic(rgb(0.38, 0.26, 0.78), rgb(0.72, 0.65, 1))
+        case .devin: return dynamic(rgb(0.0, 0.45, 0.56), rgb(0.29, 0.82, 0.87))
         case .opencodeGo, .opencodeZen: return dynamic(NSColor(white: 0.38, alpha: 1), NSColor(white: 0.75, alpha: 1))
         case .openaiAPI: return dynamic(rgb(0.05, 0.5, 0.45), rgb(0.35, 0.8, 0.72))
         case .anthropicAPI: return dynamic(rgb(0.45, 0.33, 0.72), rgb(0.7, 0.6, 0.95))

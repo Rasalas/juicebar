@@ -51,7 +51,7 @@ struct JuiceGlass: View {
 }
 
 enum ProviderArtwork {
-    private static let assets: [String: NSImage] = Dictionary(uniqueKeysWithValues: ["openai", "claude", "opencode"].compactMap { name in
+    private static let assets: [String: NSImage] = Dictionary(uniqueKeysWithValues: ["openai", "claude", "opencode", "antigravity"].compactMap { name in
         guard let url = Bundle.module.url(forResource: name, withExtension: "png"), let image = NSImage(contentsOf: url) else { return nil }
         image.isTemplate = true; return (name, image)
     })
@@ -59,6 +59,7 @@ enum ProviderArtwork {
         switch kind {
         case .codex, .openaiAPI: return assets["openai"]
         case .claude, .anthropicAPI: return assets["claude"]
+        case .antigravity: return assets["antigravity"]
         case .opencodeGo, .opencodeZen: return assets["opencode"]
         default: return nil
         }

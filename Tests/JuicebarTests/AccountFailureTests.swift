@@ -76,6 +76,23 @@ private final class FailureURLProtocol: URLProtocol {
         XCTAssertEqual(failure.actions(for: account), [.retry, .configure])
         XCTAssertEqual(store.snapshots[account.id], previous)
     }
+    func testPassiveDevinObservationsDoNotDuplicateOrRewindHistory() async throws {
+        let provider = HeldFailureProvider()
+        let (store, account) = try await fixture(provider, kind: .devin)
+        let original = try XCTUnwrap(store.snapshots[account.id])
+        var current = original
+        current.observedAt = original.observedAt.addingTimeInterval(1)
+        current.windows = [QuotaWindow(id: "daily", title: "Day", usedPercent: 12)]
+        for (index, snapshot) in [current, current, original, current].enumerated() {
+            store.refresh(force: true)
+            try await waitUntil { await provider.calls == index + 1 }
+            await provider.finish(.success(snapshot))
+            try await waitUntil { !store.isRefreshing }
+            XCTAssertEqual(store.snapshots[account.id]?.observedAt, current.observedAt)
+            XCTAssertEqual(store.history[account.id]?.count, 2)
+            XCTAssertEqual(store.failures[account.id] != nil, index == 2)
+        }
+    }
     func testClassificationUsesTypedCasesEvenWhenMessagesMatchAnotherFailure() {
         let account = AccountConfiguration(provider: .codex)
         let cases: [ProviderFailure] = [.authentication, .network, .timedOut, .rateLimited(120), .needsSetup("fixture"), .missingExecutable("fixture"), .invalidData("fixture"), .unsupported("fixture"), .unavailable("fixture")]

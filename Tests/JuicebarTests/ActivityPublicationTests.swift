@@ -45,15 +45,20 @@ final class ActivityPublicationTests: XCTestCase {
     func testLocalPublicationPrecedesCatalogAndObsoleteReaderCannotPublishAfterCancelPauseOrShutdown() async throws {
         for action in ["cancel", "pause", "shutdown"] {
             let (root, database) = try fixture(), remote = Gate(), catalog = Gate()
+            let published = expectation(description: "Local publish returned before \(action)")
             let store = AppStore(directory: root, credentials: Credentials(), notifications: NotificationFixture(), activityReader: { _, _, publish in
                 await publish(Self.report(10), nil)
+                published.fulfill()
                 await remote.wait()
                 // Deliberately ignores cancellation to exercise the store's independent generation check.
                 await publish(Self.report(999), nil)
             }, activityCatalogRefresh: { await catalog.wait() })
             await store.waitUntilReady()
             store.loadLocalUsage()
-            try await eventually { store.activity?.days.first?.tokens == 10 }
+            // The UI updates before the cache write. Cancellation during a queued write
+            // deliberately preserves the older cache and is tested separately below.
+            await fulfillment(of: [published], timeout: 3)
+            XCTAssertEqual(store.activity?.days.first?.tokens, 10)
             XCTAssertTrue(store.localUsageLoading, "Neither held catalog nor SSH may delay local values")
             let shutdown: Task<Void, Never>?
             if action == "pause" { store.isPaused = true; shutdown = nil }

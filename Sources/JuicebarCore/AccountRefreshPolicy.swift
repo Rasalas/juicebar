@@ -31,16 +31,16 @@ public struct AccountRefreshPolicy {
         if includedHistory { lastHistory[account.id] = now }
         let streak = unchanged ? (unchangedResults[account.id] ?? 0) + 1 : 0
         unchangedResults[account.id] = streak
-        let minimum: Double = account.provider == .anthropicAPI || account.provider == .openaiAPI ? 300 : 60
+        let minimum: Double = [.anthropicAPI, .openaiAPI, .antigravity].contains(account.provider) ? 300 : 60
         let base = max(refreshSeconds, minimum)
         let stretch = min(3, (1 + Double(streak) / 2) * (lowPowerMode ? 2 : 1))
         let delay = min(base * stretch, max(base, Self.maximumInterval))
         nextFetch[account.id] = Deadline(at: now.addingTimeInterval(delay), delay: delay)
     }
-    public mutating func failed(id: String, error: Error, refreshSeconds: Double, now: Date) {
+    public mutating func failed(id: String, error: Error, refreshSeconds: Double, now: Date, provider: ProviderKind? = nil) {
         let count = min((failures[id] ?? 0) + 1, 5)
         failures[id] = count
-        var delay = max(60, refreshSeconds) * pow(2, Double(count - 1))
+        var delay = max(provider == .antigravity ? 300 : 60, refreshSeconds) * pow(2, Double(count - 1))
         if case ProviderFailure.rateLimited(let retry) = error {
             delay = retry
             rateLimitedUntil[id] = Deadline(at: now.addingTimeInterval(retry), delay: retry)

@@ -91,7 +91,10 @@ public struct WeeklyReach: Equatable, Sendable {
         return reaches.first { $0.longWindowID == windowID && $0.isRelevant }
     }
 
-    static func isShort(_ window: QuotaWindow) -> Bool { QuotaNumbers.duration(window.duration).map { abs($0 - 18000) <= 1800 } ?? false }
+    static func isShort(_ window: QuotaWindow) -> Bool {
+        // A model group's allowance cannot be used as the account-wide basis for other weeks.
+        window.scope != .model && (QuotaNumbers.duration(window.duration).map { abs($0 - 18000) <= 1800 } ?? false)
+    }
     static func isLong(_ window: QuotaWindow) -> Bool { QuotaNumbers.duration(window.duration).map { abs($0 - 604800) <= 3600 } ?? false }
     /// Model/app weeks need more evidence. Unknown scopes keep that conservative threshold.
     static func isScoped(_ window: QuotaWindow) -> Bool {

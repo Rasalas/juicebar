@@ -5,6 +5,7 @@ struct AccountsView: View {
     let store: AppStore
     @State private var editing: AccountConfiguration?
     @State private var removing: AccountConfiguration?
+    @State private var detected: [ProviderKind] = []
     private let navigation = DashboardNavigation.shared
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -12,6 +13,23 @@ struct AccountsView: View {
                 PageHeading(title: tr("Deine Konten."), subtitle: tr("Abos und API-Kosten separat verbinden. Zugangsschlüssel bleiben im macOS-Schlüsselbund."))
                 Spacer()
                 Button(tr("Konto hinzufügen"), systemImage: "plus") { editing = AccountConfiguration(provider: .codex) }.buttonStyle(JuiceButtonStyle(prominent: true))
+            }
+            let suggestions = detected.filter { kind in !store.accounts.contains { $0.provider == kind } }
+            if !suggestions.isEmpty {
+                Panel {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(tr("Auf diesem Mac gefunden")).font(.headline)
+                        ForEach(suggestions) { kind in
+                            HStack {
+                                ProviderMark(kind: kind, size: 28)
+                                Text(kind.name)
+                                Spacer()
+                                Button(tr("Hinzufügen")) { editing = AccountConfiguration(provider: kind) }
+                                    .accessibilityLabel(tr("{0} hinzufügen", kind.name))
+                            }
+                        }
+                    }
+                }
             }
             ForEach(store.accounts) { account in
                 Panel {
@@ -45,6 +63,16 @@ struct AccountsView: View {
                 }
             }
         }.disabled(store.isLoading).sheet(item: $editing) { AccountEditor(store: store, configuration: $0) }
+            .task {
+                guard !store.isDemo else { return }
+                // Look for installations only. Quota reads start after the user saves the account.
+                detected = await Task.detached(priority: .utility) {
+                    var kinds: [ProviderKind] = []
+                    if AntigravityProvider.isInstalled { kinds.append(.antigravity) }
+                    if DevinProvider.hasLocalStatus { kinds.append(.devin) }
+                    return kinds
+                }.value
+            }
             .onChange(of: navigation.editAccountID, initial: true) { _, id in
                 guard let id else { return }
                 navigation.editAccountID = nil
@@ -88,7 +116,22 @@ struct AccountEditor: View {
                              : tr("Optional: Pfad zu Claude Code und Profilordner für CLAUDE_CONFIG_DIR. Der Anmeldebefehl oben verwendet diesen Profilordner."))
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                } else if configuration.provider != .opencodeZen {
+                } else if configuration.provider == .antigravity {
+                    Text(tr("Melde dich in agy mit Google an. Juicebars liest die Limits je Modellgruppe über agy usage --json. Ein Gemini-API-Key reicht dafür nicht."))
+                    Text(tr("Juicebars sucht agy ab Version 1.5.22 und kann auch die Installation von T3 Code verwenden. Die Anmeldung bleibt bei der CLI."))
+                        .font(.caption).foregroundStyle(.secondary)
+                    Link(tr("Antigravity CLI installieren"), destination: URL(string: "https://antigravity.google/docs/cli/getting-started/")!)
+                    DisclosureGroup(tr("Erweiterte Einrichtung")) {
+                        TextField(tr("CLI-Pfad"), text: $configuration.executablePath, prompt: Text(tr("Automatisch erkennen")))
+                    }
+                } else if configuration.provider == .devin {
+                    Text(tr("Juicebars zeigt die Tages- und Wochenlimits des zuletzt von der Devin-CLI aktualisierten Kontos."))
+                    Text(tr("Nur der lokale CLI-Status wird gelesen. Öffne bei veralteten Werten /usage in Devin und aktualisiere danach Juicebars."))
+                        .font(.caption).foregroundStyle(.secondary)
+                    DisclosureGroup(tr("Erweiterte Einrichtung")) {
+                        TextField(tr("Cache-Ordner"), text: $configuration.profileDirectory, prompt: Text("~/.cache/devin/cli"))
+                    }
+                } else if configuration.provider.needsKey {
                     if configuration.provider == .opencodeGo {
                         OpenCodeSetupHelp()
                         Toggle(tr("Gespeicherten OpenCode Go-Key automatisch übernehmen"), isOn: $configuration.useLocalCredentials)
@@ -142,6 +185,8 @@ struct AccountEditor: View {
             hasStoredKey = await store.hasSavedKey(for: configuration)
         }
         .onChange(of: configuration.provider) { _, provider in
+            secret = ""; budget = ""; removeKeyOnSave = false
+            configuration.executablePath = ""; configuration.profileDirectory = ""
             if provider != .codex && provider != .claude && provider != .opencodeGo { configuration.workSchedule = nil }
         }
     }

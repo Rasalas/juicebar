@@ -203,6 +203,18 @@ final class AppStore {
                     guard scheduler.isCurrent(id: account.id, generation: generation), accounts.contains(where: { $0 == account }) else { return }
                     try await mutate { [self] in
                         guard scheduler.isCurrent(id: account.id, generation: generation), accounts.contains(account) else { return }
+                        // Polling a passive cache can return the same observation repeatedly, or
+                        // an older one after eviction. Keep history chronological and unique.
+                        if account.provider == .devin, let previous = snapshots[account.id], snapshot.observedAt <= previous.observedAt {
+                            guard snapshot.observedAt == previous.observedAt, snapshot.identity == previous.identity else {
+                                throw ProviderFailure.unavailable(tr("Devin hat keinen aktuellen Status für dieses Konto geliefert."))
+                            }
+                            snapshot = previous
+                            failures[account.id] = nil
+                            refreshPolicy.succeeded(account: account, refreshSeconds: settings.refreshSeconds,
+                                                    includedHistory: false, unchanged: !force, now: Date())
+                            return
+                        }
                         let identity = AccountIdentity.reconcile(snapshot, previous: snapshots[account.id], configuration: account)
                         snapshot = QuotaPeriod.normalizing(identity.snapshot, previous: snapshots[account.id])
                         // Each row keeps its login identity. Charts separate their series and
@@ -224,7 +236,7 @@ final class AppStore {
                 } catch is CancellationError { return }
                 catch {
                     guard scheduler.isCurrent(id: account.id, generation: generation), accounts.contains(where: { $0 == account }) else { return }
-                    refreshPolicy.failed(id: account.id, error: error, refreshSeconds: settings.refreshSeconds, now: Date())
+                    refreshPolicy.failed(id: account.id, error: error, refreshSeconds: settings.refreshSeconds, now: Date(), provider: account.provider)
                     failures[account.id] = AccountFailure(error)
                 }
                 lastChecked = Date()

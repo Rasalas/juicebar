@@ -33,22 +33,10 @@ struct PreferencesView: View {
                             get: { store.settings.showsNewTrayLimits },
                             set: { value in store.editSettings { $0.setNewTrayLimitsVisible(value, accounts: store.accounts, snapshots: store.snapshots) } }
                         ))
-                        Text(tr("Die Auswahl unten bleibt dabei erhalten. Die Übersicht zeigt weiterhin alle erkannten Limits."))
+                        Text(tr("Diese Auswahl betrifft nur die Linien. Beim Öffnen des Menüs siehst du weiterhin alle Limits."))
                             .font(.caption).foregroundStyle(.secondary)
                         ForEach(QuotaOrder.accounts(store.accounts.filter(\.enabled))) { account in
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text(account.displayName).font(.subheadline.weight(.semibold))
-                                if let snapshot = store.snapshots[account.id], !snapshot.windows.isEmpty {
-                                    ForEach(QuotaOrder.visibleWindows(snapshot.windows, provider: account.provider)) { window in
-                                        Toggle(tr(window.title), isOn: Binding(
-                                            get: { store.settings.showsTrayLimit(account: account, windowID: window.id) },
-                                            set: { value in store.editSettings { $0.setTrayLimit(accountID: account.id, windowID: window.id, visible: value) } }
-                                        ))
-                                    }
-                                } else {
-                                    Text(tr("Limits erscheinen nach der ersten erfolgreichen Abfrage.")).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
+                            TrayLimitPreferences(store: store, account: account)
                         }
                     }
                     if store.settings.menuStyle == .focused {
@@ -93,6 +81,35 @@ struct PreferencesView: View {
         process.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; /usr/bin/open \"$2\"",
                              "sh", String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundlePath]
         do { try process.run(); store.stop(); NSApp.terminate(nil) } catch { store.storageError = error.localizedDescription }
+    }
+}
+
+private struct TrayLimitPreferences: View {
+    let store: AppStore
+    let account: AccountConfiguration
+
+    var body: some View {
+        let windows = QuotaOrder.visibleWindows(store.snapshots[account.id]?.windows ?? [], provider: account.provider)
+        let mode = store.settings.trayLimitMode(for: account.id)
+        let hasWeek = windows.contains { $0.kind == .weekly && (account.provider != .claude || $0.scope == .account) }
+        let weekly: [(String, TrayLimitMode)] = hasWeek || mode == .weekly ? [(tr("Nur Woche"), .weekly)] : []
+        VStack(alignment: .leading, spacing: 10) {
+            JuiceMenuPicker(title: account.displayName, selection: Binding(
+                get: { store.settings.trayLimitMode(for: account.id) },
+                set: { value in store.editSettings { $0.setTrayLimitMode(value, for: account.id) } }
+            ), options: [(tr("Einzeln"), .individual)] + weekly + [(tr("Ausblenden"), .hidden)])
+            if mode == .individual {
+                ForEach(windows) { window in
+                    Toggle(tr(window.title), isOn: Binding(
+                        get: { store.settings.showsTrayLimit(account: account, windowID: window.id) },
+                        set: { value in store.editSettings { $0.setTrayLimit(accountID: account.id, windowID: window.id, visible: value) } }
+                    ))
+                }
+                if windows.isEmpty {
+                    Text(tr("Limits erscheinen nach der ersten erfolgreichen Abfrage.")).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
     }
 }
 

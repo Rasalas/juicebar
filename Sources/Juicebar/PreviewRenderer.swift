@@ -149,6 +149,12 @@ import JuicebarCore
                        size: NSSize(width: 600, height: 540), appearance: NSAppearance(named: .aqua)!, to: directory.appendingPathComponent("account-editor.png"))
         try renderView(AccountEditor(store: store, configuration: AccountConfiguration(provider: .opencodeGo)).background(Color(nsColor: .windowBackgroundColor)),
                        size: NSSize(width: 600, height: 780), appearance: NSAppearance(named: .aqua)!, to: directory.appendingPathComponent("go-editor.png"))
+        for kind in [ProviderKind.antigravity, .devin] {
+            let editor = AccountEditor(store: store, configuration: AccountConfiguration(provider: kind))
+                .background(Color(nsColor: .windowBackgroundColor))
+            try renderView(editor, size: NSSize(width: 600, height: 540), appearance: NSAppearance(named: .aqua)!,
+                           to: directory.appendingPathComponent("\(kind.rawValue)-editor.png"))
+        }
         try renderView(AddResetView(store: store).background(Color(nsColor: .windowBackgroundColor)),
                        size: NSSize(width: 536, height: 350), appearance: NSAppearance(named: .aqua)!, to: directory.appendingPathComponent("reset-editor.png"))
         try renderView(DashboardView(store: store, page: .alerts).frame(width: 1060, height: 1600),

@@ -10,7 +10,7 @@ Juicebars is open source. Direct downloads and updates are free. Mac App Store d
 
 ## What it does
 
-- A colored menu bar line for each limit, in a stable provider order. Choose which limits appear. Click for remaining quota, reset times and the expected balance for steady usage.
+- A colored menu bar line for each limit, in a stable provider order. In Settings → Menu bar, pick individual limits, show only weekly limits or hide an account’s lines. Switching back to Custom restores your selections. Click the menu bar icon to see all limits, reset times and the expected balance for steady usage.
 - A weekly reach estimate for Claude and Codex: when the remaining 5-hour windows can barely use up the week, the 5-hour bar shows a weekly target, and the week bar marks quota that will expire even with full use. The ratio is learned from your own history and is approximate; it shifts with the model mix ([details](docs/activity-and-costs.md#wochenreichweite)).
 - An optional work schedule per account. Choose working days and hours in the account editor; a green diamond marks the daily target or reserve, with the daily allocation, free-day buffer and estimated extra quota use in the popover. Off by default.
 - Warnings at a configurable usage threshold, ahead of steady consumption, or when your current pace is likely to exhaust a limit soon. Optional sound, quiet hours and expiry reminders for banked resets.
@@ -75,6 +75,8 @@ This builds the current app and renders its real views offscreen with synthetic 
 | ChatGPT / Codex | Reported quota windows and banked reset expiry | Logged-in Codex CLI; app-server integration tested with 0.157.0 |
 | Claude subscription | Short, weekly and additional model limits; plan tier | Logged-in Claude Code CLI; experimental usage interface tested with 2.1.283 |
 | Claude reset offers | Manual expiry reminders | Automatic reset inventory is not available; no subscription-token extraction or private reset endpoint |
+| Google Antigravity | Five-hour and weekly limits by model group | Google sign-in in [Antigravity CLI](https://antigravity.google/docs/cli/commands/usage/) 1.5.22 or later. A compatible CLI installed by T3 Code also works |
+| Devin | Last reported daily and weekly quotas and resets | Experimental, read-only local Devin CLI status. Freshness depends on Devin |
 | OpenCode Go | Short, weekly and monthly quota | Active Go subscription and local OpenCode Go API key, or a key entered in Juicebars |
 | OpenCode Zen | Local activity and estimated API equivalent | No verified balance endpoint |
 | Pi / Tau | Local activity and estimated API equivalent | Pi-format session logs; no separate Pi quota integration |
@@ -86,6 +88,8 @@ This builds the current app and renders its real views offscreen with synthetic 
 | OpenAI / Anthropic API | Organization costs for the current UTC month and a user-set budget | Appropriate admin key, not an ordinary model key; not live-verified yet |
 
 Juicebars does not send model prompts to measure quota. Local token counts are not converted into subscription percentages. Additional limits in supported response structures appear dynamically; new authentication methods or incompatible schemas need adapter changes. Private or experimental provider interfaces can change without notice.
+
+Open **Accounts → Found on this Mac** to add a detected Antigravity or Devin installation. Both are also available under **Add account**. Saving an enabled account starts quota checks. Antigravity uses the CLI's current Google login, which can differ from a T3 Code profile. For an older standalone CLI, run `agy update` or select a compatible executable under **Advanced setup**. Devin shows the most recently cached account in the selected folder. Check `/usage` in Devin if its readings are old. Neither connection imports conversations or token history.
 
 ## History and estimates
 

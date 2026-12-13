@@ -37,7 +37,7 @@ public enum QuotaOrder {
         self.windows(windows.filter { provider != .claude || ClaudeQuotaFields.supportsWindow($0.id) })
     }
     public static func accounts(_ accounts: [AccountConfiguration]) -> [AccountConfiguration] {
-        let order: [ProviderKind] = [.codex, .claude, .opencodeGo, .opencodeZen, .openaiAPI, .anthropicAPI, .openrouter]
+        let order: [ProviderKind] = [.codex, .claude, .antigravity, .devin, .opencodeGo, .opencodeZen, .openaiAPI, .anthropicAPI, .openrouter]
         return accounts.enumerated().sorted {
             let a = order.firstIndex(of: $0.element.provider) ?? order.count
             let b = order.firstIndex(of: $1.element.provider) ?? order.count
@@ -72,17 +72,34 @@ public struct TrayMeter: Identifiable {
         return String(window.title.prefix(5))
     }
 }
+public enum TrayLimitMode: String, Codable, Sendable {
+    case individual, weekly, hidden
+}
+
 public enum TraySelection {
+    private static func selected(_ windows: [QuotaWindow], account: AccountConfiguration, settings: MonitorSettings) -> [QuotaWindow] {
+        switch settings.trayLimitMode(for: account.id) {
+        case .individual:
+            return windows.filter { settings.showsTrayLimit(account: account, windowID: $0.id) }
+        case .weekly:
+            let weekly = windows.filter { $0.kind == .weekly }
+            let overall = weekly.filter { $0.scope == .account }
+            // Claude can omit its overall window while still reporting a model cap.
+            return overall.isEmpty && account.provider != .claude ? weekly : overall
+        case .hidden:
+            return []
+        }
+    }
+
     public static func meters(accounts: [AccountConfiguration], snapshots: [String: AccountSnapshot],
                               failures: Set<String>, settings: MonitorSettings, now: Date) -> [TrayMeter] {
         let values = QuotaOrder.accounts(accounts.filter(\.enabled)).flatMap { account -> [TrayMeter] in
             let snapshot = snapshots[account.id]
             let allWindows = QuotaOrder.visibleWindows(snapshot?.windows ?? [], provider: account.provider)
-            let windows = QuotaOrder.windows(allWindows.filter {
-                settings.menuStyle == .focused || settings.showsTrayLimit(account: account, windowID: $0.id)
-            })
             let fresh = snapshot?.isFresh(at: now) == true && !failures.contains(account.id)
             if settings.menuStyle == .lines {
+                guard settings.trayLimitMode(for: account.id) != .hidden else { return [] }
+                let windows = selected(allWindows, account: account, settings: settings)
                 if windows.isEmpty {
                     // Hidden limits are not missing data. Only an unread account gets a placeholder.
                     return allWindows.isEmpty ? [TrayMeter(account: account, window: nil, fresh: false)] : []
@@ -92,7 +109,7 @@ public enum TraySelection {
                               expired: window.resetsAt.map { $0 <= now } ?? false)
                 }
             }
-            let current = windows.filter { $0.resetsAt.map { $0 > now } ?? true }
+            let current = allWindows.filter { $0.resetsAt.map { $0 > now } ?? true }
             let selected: QuotaWindow?
             if settings.selectedTrayAccount == account.id, let id = settings.selectedTrayWindow {
                 selected = current.first { $0.id == id }

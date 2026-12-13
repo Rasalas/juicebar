@@ -1,15 +1,27 @@
 import Foundation
 
 public enum ProviderKind: String, Codable, CaseIterable, Identifiable, Sendable {
-    case codex, claude, opencodeGo, opencodeZen, openrouter, anthropicAPI, openaiAPI
+    case codex, claude, antigravity, devin, opencodeGo, opencodeZen, openrouter, anthropicAPI, openaiAPI
     public var id: String { rawValue }
     public var shortLabel: String {
-        switch self { case .codex: return "CX"; case .claude: return "CL"; case .opencodeGo: return "GO"; case .opencodeZen: return "ZE"; case .openrouter: return "OR"; case .anthropicAPI: return "AN"; case .openaiAPI: return "OA" }
+        switch self {
+        case .codex: "CX"
+        case .claude: "CL"
+        case .antigravity: "AG"
+        case .devin: "DV"
+        case .opencodeGo: "GO"
+        case .opencodeZen: "ZE"
+        case .openrouter: "OR"
+        case .anthropicAPI: "AN"
+        case .openaiAPI: "OA"
+        }
     }
     public var name: String {
         switch self {
         case .codex: return "Codex"
         case .claude: return "Claude"
+        case .antigravity: return "Antigravity"
+        case .devin: return "Devin"
         case .opencodeGo: return "OpenCode Go"
         case .opencodeZen: return "OpenCode Zen"
         case .openrouter: return "OpenRouter"
@@ -21,6 +33,8 @@ public enum ProviderKind: String, Codable, CaseIterable, Identifiable, Sendable 
         switch self {
         case .codex: return "terminal"
         case .claude: return "sun.max"
+        case .antigravity: return "sparkles"
+        case .devin: return "waveform"
         case .opencodeGo, .opencodeZen: return "chevron.left.forwardslash.chevron.right"
         default: return "key.horizontal"
         }
@@ -29,6 +43,8 @@ public enum ProviderKind: String, Codable, CaseIterable, Identifiable, Sendable 
         let address = switch self {
         case .codex: "https://chatgpt.com/codex/settings/usage"
         case .claude: "https://claude.ai/settings/usage"
+        case .antigravity: "https://antigravity.google/docs/cli/commands/usage/"
+        case .devin: "https://app.devin.ai/settings/plans"
         case .opencodeGo, .opencodeZen: "https://opencode.ai/console/"
         case .openrouter: "https://openrouter.ai/settings/credits"
         case .anthropicAPI: "https://platform.claude.com/settings/usage"
@@ -36,7 +52,12 @@ public enum ProviderKind: String, Codable, CaseIterable, Identifiable, Sendable 
         }
         return URL(string: address)!
     }
-    public var needsKey: Bool { self != .codex && self != .claude }
+    public var needsKey: Bool {
+        switch self {
+        case .codex, .claude, .antigravity, .devin, .opencodeZen: false
+        default: true
+        }
+    }
     public var keyHelp: String {
         switch self {
         case .openaiAPI: return tr("Admin-Key zum Lesen der Organisationskosten. Ein normaler Modell-Key reicht nicht.")
@@ -283,6 +304,13 @@ public struct MonitorSettings: Codable, Equatable, Sendable {
     public var quotaDisplay: QuotaDisplay?
     public var trayStyle: TrayStyle?
     public var trayLimitVisibility: [String: [String: Bool]]?
+    public var trayLimitModes: [String: TrayLimitMode]?
+    public func trayLimitMode(for accountID: String) -> TrayLimitMode { trayLimitModes?[accountID] ?? .individual }
+    public mutating func setTrayLimitMode(_ mode: TrayLimitMode, for accountID: String) {
+        var modes = trayLimitModes ?? [:]
+        modes[accountID] = mode == .individual ? nil : mode
+        trayLimitModes = modes.isEmpty ? nil : modes
+    }
     public var automaticallyShowNewTrayLimits: Bool?
     public var showsNewTrayLimits: Bool { automaticallyShowNewTrayLimits ?? true }
     public func showsTrayLimit(account: AccountConfiguration, windowID: String) -> Bool {

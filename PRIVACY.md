@@ -4,7 +4,9 @@ Juicebars stores usage information on your Mac. It has no analytics, advertising
 
 ## What the app reads
 
-- Subscription quotas through the Codex and Claude Code CLIs and supported provider endpoints. These tools may contact their providers using your existing login.
+- Subscription quotas through the Codex, Claude Code and Antigravity CLIs and supported provider endpoints. These tools may contact their providers using your existing login.
+- Accounts can suggest Antigravity and Devin based on installation metadata and cache filenames. Saving an enabled account starts usage checks. Antigravity can use T3 Code's installed executable. Juicebars does not read or copy Google credentials or T3 Code login profiles.
+- Devin's local CLI status cache contains account data. Juicebars uses the last observation time, plan, limits and resets, and hashes user and team identifiers to distinguish logins. It does not retain the raw status, read Devin credentials or contact Devin.
 - Local Codex, Claude Code, OpenCode, Pi, Gemini CLI, Cline, Roo Code, Kilo and Qwen Code logs and databases, including additional log folders you configure, to extract timestamps, model identifiers, token counts and reported costs. The parser reads log files containing conversations, but does not retain or upload conversation text.
 - Claude's statistics cache to recover aggregate days when detailed logs are unavailable.
 - Optional SSH sources that you configure. The bundled collector runs on the selected host and returns usage metadata, not conversations. No collector is installed on that host.

@@ -14,10 +14,10 @@ public final class ProcessClient {
     private let maximumResponseBytes: Int
     private let deadline: ContinuousClock.Instant
 
-    public init(executable: URL, arguments: [String], environment: [String: String] = [:], timeout: TimeInterval = 15, maximumResponseBytes: Int = 2_000_000, diagnosticOutput: FileHandle = .nullDevice, workingDirectory: URL = URL(fileURLWithPath: "/private/tmp", isDirectory: true)) throws {
+    public init(executable: URL, arguments: [String], environment: [String: String] = [:], inheritEnvironment: Bool = true, timeout: TimeInterval = 15, maximumResponseBytes: Int = 2_000_000, diagnosticOutput: FileHandle = .nullDevice, workingDirectory: URL = URL(fileURLWithPath: "/private/tmp", isDirectory: true)) throws {
         self.maximumResponseBytes = max(0, maximumResponseBytes)
         deadline = .now.advanced(by: .seconds(timeout))
-        var env = ProcessInfo.processInfo.environment
+        var env = inheritEnvironment ? ProcessInfo.processInfo.environment : [:]
         // A custom install such as nvm's `#!/usr/bin/env node` needs its own bin directory.
         env["PATH"] = executable.deletingLastPathComponent().path + ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" + (env["PATH"] ?? "")
         environment.forEach { env[$0] = $1 }
@@ -130,6 +130,50 @@ public final class ProcessClient {
                 if items[0].revents != 0 { try readOutput() }
             }
         } catch { close(); throw error }
+    }
+
+    /// One-shot commands may pretty-print JSON or omit the final newline. Require EOF on
+    /// both streams and check the exit status before accepting any of the response.
+    static func run(executable: URL, arguments: [String], environment: [String: String],
+                    timeout: TimeInterval, maximumResponseBytes: Int) throws -> (success: Bool, output: Data, diagnostics: String) {
+        let errors = Pipe()
+        let client = try ProcessClient(executable: executable, arguments: arguments, environment: environment,
+                                       inheritEnvironment: false, timeout: timeout, maximumResponseBytes: maximumResponseBytes,
+                                       diagnosticOutput: errors.fileHandleForWriting)
+        defer { client.close() }
+        try errors.fileHandleForWriting.close()
+        client.closeInput()
+        let fd = errors.fileHandleForReading.fileDescriptor
+        var diagnostics = Data(), errorsClosed = false
+        while !client.outputClosed || !errorsClosed {
+            var items = [pollfd(fd: client.outputClosed ? -1 : client.output.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0),
+                         pollfd(fd: errorsClosed ? -1 : fd, events: Int16(POLLIN), revents: 0)]
+            try client.wait(&items)
+            if items[0].revents != 0 { try client.readOutput() }
+            if items[1].revents != 0 {
+                var bytes = [UInt8](repeating: 0, count: 4096)
+                let count = Darwin.read(fd, &bytes, bytes.count)
+                if count < 0 {
+                    if retryable { continue }
+                    throw ended
+                }
+                guard diagnostics.count + count <= 16 * 1024 else { throw ProviderFailure.invalidData(tr("Die Anbieterantwort ist zu groß.")) }
+                errorsClosed = count == 0
+                diagnostics.append(contentsOf: bytes.prefix(count))
+            }
+        }
+        var info = siginfo_t()
+        while true {
+            try client.checkActive()
+            if waitid(P_PID, id_t(client.pid), &info, WEXITED | WNOHANG | WNOWAIT) < 0 {
+                if errno == EINTR { continue }
+                throw ended
+            }
+            if info.si_pid == client.pid {
+                return (info.si_code == CLD_EXITED && info.si_status == 0, client.buffer, String(decoding: diagnostics, as: UTF8.self))
+            }
+            Thread.sleep(forTimeInterval: 0.01)
+        }
     }
 
     private static var ended: ProviderFailure {

@@ -181,4 +181,52 @@ final class ActivityTests: XCTestCase {
         XCTAssertNil(TraySelection.meters(accounts: [a], snapshots: ["a": snapshot], failures: [], settings: settings, now: now).first?.window)
     }
 
+    func testWeeklyTrayModeSurvivesNewLimitsAndRestoresCustomChoices() throws {
+        let account = AccountConfiguration(id: "work", provider: .claude)
+        let personal = AccountConfiguration(id: "personal", provider: .claude)
+        var snapshot = AccountSnapshot(configurationID: account.id, identity: "work", observedAt: now, source: "test",
+                                       windows: [QuotaWindow(id: "five_hour", title: "5 Stunden", usedPercent: 70),
+                                                 QuotaWindow(id: "seven_day", title: "Woche", usedPercent: 20)])
+        var settings = MonitorSettings()
+        func lines() -> [String] {
+            TraySelection.meters(accounts: [account], snapshots: [account.id: snapshot], failures: [],
+                                 settings: settings, now: now).compactMap { $0.window?.id }
+        }
+        settings.setTrayLimit(accountID: account.id, windowID: "seven_day", visible: false)
+        settings.setTrayLimitMode(.weekly, for: account.id)
+        settings = try JSONDecoder().decode(MonitorSettings.self, from: JSONEncoder().encode(settings))
+        snapshot.windows.append(QuotaWindow(id: "model.Fable", title: "Fable", usedPercent: 30))
+        XCTAssertEqual(lines(), ["seven_day"])
+        XCTAssertEqual(settings.trayLimitMode(for: personal.id), .individual)
+        XCTAssertEqual(QuotaOrder.visibleWindows(snapshot.windows, provider: .claude).count, 3)
+        snapshot.windows.removeAll { $0.id == "seven_day" }
+        XCTAssertEqual(lines(), [])
+        settings.setTrayLimitMode(.hidden, for: account.id)
+        XCTAssertTrue(TraySelection.meters(accounts: [account], snapshots: [:], failures: [], settings: settings, now: now).isEmpty)
+        settings.trayStyle = .focused
+        XCTAssertEqual(lines(), ["five_hour"])
+        settings.trayStyle = .lines
+        settings.setTrayLimitMode(.individual, for: account.id)
+        snapshot.windows.append(QuotaWindow(id: "seven_day", title: "Woche", usedPercent: 20))
+        XCTAssertEqual(lines(), ["five_hour", "model.Fable"])
+    }
+
+    func testWeeklyTrayModeSupportsOpenCodeAndModelOnlyQuotas() {
+        let go = AccountConfiguration(id: "go", provider: .opencodeGo)
+        let agy = AccountConfiguration(id: "agy", provider: .antigravity)
+        let snapshots = [
+            "go": AccountSnapshot(configurationID: "go", identity: "go", source: "test", windows:
+                ["weekly", "monthly", "rolling"].map { QuotaWindow(id: $0, title: $0, usedPercent: 10) }),
+            "agy": AccountSnapshot(configurationID: "agy", identity: "agy", source: "test", windows: [
+                QuotaWindow(id: "a", title: "A", usedPercent: 10, kind: .weekly, scope: .model),
+                QuotaWindow(id: "b", title: "B", usedPercent: 10, kind: .short, scope: .model),
+                QuotaWindow(id: "c", title: "C", usedPercent: 10, kind: .weekly, scope: .model)])
+        ]
+        var settings = MonitorSettings()
+        settings.setTrayLimitMode(.weekly, for: go.id)
+        settings.setTrayLimitMode(.weekly, for: agy.id)
+        let meters = TraySelection.meters(accounts: [go, agy], snapshots: snapshots, failures: [], settings: settings, now: now)
+        XCTAssertEqual(meters.compactMap { $0.window?.id }, ["a", "c", "weekly"])
+    }
+
 }
