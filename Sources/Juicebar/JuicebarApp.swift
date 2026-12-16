@@ -84,7 +84,13 @@ enum JuicebarEntry {
         Task { await AppStore.shared.shutDown(); sender.reply(toApplicationShouldTerminate: true) }
         return .terminateLater
     }
+    private var usageObserver: NSObjectProtocol?
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if !AppStore.shared.isDemo {
+            usageObserver = UsageRefreshRequest.observe { key in
+                await AppStore.shared.refreshCodexUsage(key: key)
+            }
+        }
         UNUserNotificationCenter.current().delegate = self
         AppStore.shared.start()
         // A login launch stays in the menu bar; a first run or an explicit open shows the dashboard.

@@ -8,7 +8,11 @@ let directDownload = ProcessInfo.processInfo.environment["JUICEBAR_DISTRIBUTION"
 let package = Package(
     name: "Juicebar",
     platforms: [.macOS(.v14)],
-    products: [.executable(name: "Juicebar", targets: ["Juicebar"]), .library(name: "JuicebarCore", targets: ["JuicebarCore"])],
+    products: [
+        .executable(name: "Juicebar", targets: ["Juicebar"]),
+        .executable(name: "juicebars", targets: ["JuicebarsCLI"]),
+        .library(name: "JuicebarCore", targets: ["JuicebarCore"])
+    ],
     dependencies: directDownload ? [.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.0")] : [],
     targets: [
         .systemLibrary(name: "CSQLite", pkgConfig: "sqlite3"),
@@ -16,9 +20,11 @@ let package = Package(
         .executableTarget(name: "Juicebar", dependencies: [.target(name: "JuicebarCore")] + (directDownload ? [.product(name: "Sparkle", package: "Sparkle")] : []), resources: [.process("Resources")],
                           swiftSettings: directDownload ? [.define("JUICEBAR_DIRECT")] : [],
                           linkerSettings: directDownload ? [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])] : []),
+        .executableTarget(name: "JuicebarsCLI", dependencies: ["JuicebarCore"]),
         .executableTarget(name: "SandboxProbe", dependencies: ["JuicebarCore"], path: "scripts/sandbox"),
         .executableTarget(name: "StatuslineExport", dependencies: ["JuicebarCore"], path: "scripts/statusline-export"),
         .testTarget(name: "JuicebarCoreTests", dependencies: ["JuicebarCore"]),
+        .testTarget(name: "JuicebarsCLITests", dependencies: ["JuicebarsCLI", "JuicebarCore"]),
         .testTarget(name: "JuicebarTests", dependencies: ["Juicebar", "JuicebarCore"])
     ],
     swiftLanguageModes: [.v5]

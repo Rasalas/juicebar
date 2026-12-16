@@ -14,6 +14,7 @@ app="dist/Juicebar.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$binary_dir/Juicebar" "$app/Contents/MacOS/Juicebar"
+cp "$binary_dir/juicebars" "$app/Contents/MacOS/juicebars"
 cp -R "$binary_dir/Juicebar_Juicebar.bundle" "$app/Contents/Resources/"
 cp -R "$binary_dir/Juicebar_JuicebarCore.bundle" "$app/Contents/Resources/"
 cp assets/Info.plist "$app/Contents/Info.plist"
@@ -72,6 +73,7 @@ if [[ "$distribution" == direct ]]; then
     codesign "${sign_args[@]}" "$component"
   done
 fi
+codesign "${sign_args[@]}" --identifier app.juicebar.cli "$app/Contents/MacOS/juicebars"
 codesign "${sign_args[@]}" "$app"
 codesign --verify --deep --strict "$app"
 printf 'Built %s\n' "$PWD/$app"

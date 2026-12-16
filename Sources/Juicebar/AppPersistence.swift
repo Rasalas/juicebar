@@ -20,6 +20,7 @@ struct PersistenceBootstrap: Sendable {
     var localUsage: LocalUsageReport?
     var error: String?
     var hasUnreadablePreferences = false
+    var sessionOnly = false
 }
 
 struct AccountCommit: Sendable {
@@ -85,12 +86,14 @@ final class AppPersistence: @unchecked Sendable {
         // No throwing work escapes bootstrap; an unavailable disk retains the session-only fallback.
         try! await perform { [self] in
             var errors: [String] = []
+            var sessionOnly = demo
             if demo { database = try! HistoryDatabase(path: ":memory:") }
             else {
                 do {
                     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-                    database = try HistoryDatabase(path: directory.appendingPathComponent("usage.sqlite").path)
+                    database = try HistoryDatabase(path: HistoryDatabase.file(in: directory).path)
                 } catch {
+                    sessionOnly = true
                     database = try! HistoryDatabase(path: ":memory:")
                     errors.append(tr("Der Verlauf ist nur für diese Sitzung verfügbar: {0}", error.localizedDescription))
                 }
@@ -110,6 +113,7 @@ final class AppPersistence: @unchecked Sendable {
             configuration.sshHosts = load([String].self, "ssh-hosts", missing: [], unreadable: [])
             configuration.activityRoots = load([ActivityLogs.Root].self, "activity-roots", missing: [], unreadable: [])
             var result = PersistenceBootstrap(configuration: configuration)
+            result.sessionOnly = sessionOnly
             result.activity = try? db.readCache(ActivityReport.self, key: "activity-report-v2")
             result.activity?.markCached()
             result.localUsage = try? db.readCache(LocalUsageReport.self, key: "local-usage-v2")
@@ -215,6 +219,14 @@ final class AppPersistence: @unchecked Sendable {
             case let .resetRedemptions(value): try db.write(value, key: "reset-redemptions"); configuration.resetRedemptionKeys = value
             }
         }
+    }
+
+    func codexCache(id: String) async throws -> CodexUsageCache {
+        try await perform { [self] in try CodexUsageCache(database: database, id: id) }
+    }
+
+    func saveCodexFailure(_ failure: CodexReadFailure, id: String) async throws {
+        try await perform { [self] in try database!.write(failure, key: CodexReadFailure.key(id)) }
     }
 
     func saveObservation(_ snapshot: AccountSnapshot) async throws {

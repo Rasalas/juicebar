@@ -40,6 +40,11 @@ jobs:
         run: bash scripts/build-app.sh
       - name: Packaged macOS 14 deployment target (compile only)
         run: python3 scripts/check-deployment-target.py dist/Juicebar.app/Contents/MacOS/Juicebar --info-plist dist/Juicebar.app/Contents/Info.plist
+      - name: Verify packaged CLI
+        run: |
+          bash scripts/install-cli.sh dist/Juicebar.app "$RUNNER_TEMP/juicebars-bin"
+          "$RUNNER_TEMP/juicebars-bin/juicebars" --help
+          python3 scripts/check-deployment-target.py dist/Juicebar.app/Contents/MacOS/juicebars
       - name: Archive
         if: github.event_name != 'pull_request'
         run: ditto -c -k --keepParent dist/Juicebar.app dist/Juicebar.zip

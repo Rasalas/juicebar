@@ -6,6 +6,16 @@ public enum AccountIdentity {
         configuration.provider == .claude ? stableID("claude|\(configuration.profileDirectory)|\(configuration.id)") : stableID("\(configuration.provider.rawValue)|\(configuration.id)")
     }
 
+    /// Both the app and one-shot quota reads must keep history only for the same login.
+    package static func preparing(_ snapshot: AccountSnapshot, previous: AccountSnapshot?, configuration: AccountConfiguration) -> AccountSnapshot {
+        let reconciled = reconcile(snapshot, previous: previous, configuration: configuration)
+        var result = QuotaPeriod.normalizing(reconciled.snapshot, previous: previous)
+        if result.dailyUsage.isEmpty, let previous, result.identity == previous.identity {
+            result.dailyUsage = previous.dailyUsage
+        }
+        return result
+    }
+
     /// Keeps the known login when only the fallback was readable. History belongs to another login only if both identities are real.
     public static func reconcile(_ snapshot: AccountSnapshot, previous: AccountSnapshot?, configuration: AccountConfiguration) -> (snapshot: AccountSnapshot, switchedLogin: Bool) {
         guard let previous, previous.identity != snapshot.identity else { return (snapshot, false) }
@@ -42,7 +52,13 @@ public enum ProviderParsing {
         let identityValue = payload["accountId"] as? String ?? rawAccount["email"] as? String
         var windows: [QuotaWindow] = []
         var buckets = payload["rateLimitsByLimitId"] as? [String: [String: Any]] ?? [:]
-        if buckets.isEmpty, let limits = payload["rateLimits"] as? [String: Any] { buckets[limits["limitId"] as? String ?? "codex"] = limits }
+        // The single-bucket view can carry the personal credit balance even when
+        // the multi-bucket view only supplies limits. Never add duplicate buckets.
+        if let limits = payload["rateLimits"] as? [String: Any] {
+            let id = limits["limitId"] as? String ?? "codex"
+            if buckets[id] == nil { buckets[id] = limits }
+            else if !(buckets[id]?["credits"] is [String: Any]) { buckets[id]?["credits"] = limits["credits"] }
+        }
         var money: [MoneyMetric] = []
         for (bucketID, bucket) in buckets.sorted(by: { $0.key < $1.key }) {
             let name = bucket["limitName"] as? String

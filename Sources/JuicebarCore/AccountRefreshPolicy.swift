@@ -22,6 +22,14 @@ public struct AccountRefreshPolicy {
         guard let until = rateLimitedUntil[id]?.at, until > now else { return nil }
         return until
     }
+    package mutating func restore(_ failure: CodexReadFailure, id: String) {
+        let deadline = Deadline(at: failure.retryAt, delay: failure.retryAt.timeIntervalSince(failure.failedAt))
+        nextFetch[id] = deadline
+        if failure.reason == .rateLimited { rateLimitedUntil[id] = deadline }
+    }
+
+    package func nextAttempt(id: String) -> Date? { nextFetch[id]?.at }
+
     public func includesHistory(id: String, now: Date) -> Bool {
         lastHistory[id].map { now.timeIntervalSince($0) > 1800 } ?? true
     }

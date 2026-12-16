@@ -24,6 +24,13 @@ final class CodexControlSession {
         let reply = try client.receive { ($0["id"] as? Int) == id }
         if let error = reply["error"] as? [String: Any] {
             let message = (error["message"] as? String ?? "").lowercased()
+            if method == "account/rateLimits/read" || method == "account/read" {
+                if error["code"] as? Int == 429 || message.contains("too many requests") || message.contains("http 429") {
+                    let data = error["data"] as? [String: Any]
+                    let delay = JSONValue.number(data?["retryAfterSeconds"]) ?? 300
+                    throw ProviderFailure.rateLimited(max(60, min(delay, 86400)))
+                }
+            }
             if message.contains("auth") || message.contains("login") || message.contains("sign in") { throw ProviderFailure.authentication }
             throw ProviderFailure.unsupported(tr("Codex unterstützt diese Aktion nicht. CLI-Version und Anmeldung prüfen."))
         }

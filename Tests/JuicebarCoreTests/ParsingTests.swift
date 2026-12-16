@@ -17,6 +17,18 @@ final class ParsingTests: XCTestCase {
         XCTAssertEqual(snapshot.benefits.count, 1)
         XCTAssertNil(snapshot.benefits.first?.expiresAt)
     }
+    func testCodexKeepsPersonalBalanceSeparateFromOtherBuckets() throws {
+        let payload: [String: Any] = [
+            "rateLimits": ["credits": ["balance": "123.456"], "primary": ["usedPercent": 10]],
+            "rateLimitsByLimitId": ["codex": ["primary": ["usedPercent": 20], "credits": NSNull()],
+                                    "other": ["credits": ["balance": "50"]]]
+        ]
+        let snapshot = try ProviderParsing.codex(payload, configuration: .init(provider: .codex))
+        XCTAssertEqual(snapshot.money.map(\.id), ["codex.credits", "other.credits"])
+        XCTAssertEqual(snapshot.money.first?.amount, 123.456)
+        XCTAssertEqual(snapshot.windows.map(\.usedPercent), [20])
+    }
+
     func testBooleanIsNotPercentage() {
         XCTAssertNil(JSONValue.number(true))
         XCTAssertNil(JSONValue.number(Double.infinity))

@@ -38,6 +38,7 @@ final class AppStore {
     var activityProgress = ""
     @ObservationIgnored private var nextActivityImport = Date.distantPast
     private let storageDirectory: URL
+    @ObservationIgnored private var sessionOnly = false
     @ObservationIgnored private var activityTask: Task<Void, Never>?
     @ObservationIgnored private var activityWorker: Task<Void, Error>?
     @ObservationIgnored private var activityControl: ActivityImport.Control?
@@ -78,7 +79,7 @@ final class AppStore {
         if let resetRedeemer { self.resetRedeemer = resetRedeemer }
         else if demo { self.resetRedeemer = DemoCodexResetCredits() }
         else { self.resetRedeemer = CodexResetCredits() }
-        let directory = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!.appendingPathComponent("Juicebar", isDirectory: true)
+        let directory = directory ?? HistoryDatabase.defaultDirectory
         storageDirectory = directory
         self.persistence = persistence ?? AppPersistence(directory: directory, demo: demo, credentials: credentials)
         scheduler.onChange = { [weak self] ids in
@@ -98,6 +99,7 @@ final class AppStore {
             let loaded = await self.persistence.bootstrap()
             // Edits submitted during startup wait for this publication. No defaults are written.
             if !isDemo {
+                sessionOnly = loaded.sessionOnly
                 accounts = loaded.configuration.accounts
                 settings = loaded.configuration.settings
                 for edit in startupSettingsEdits { edit(&settings) }
@@ -185,6 +187,25 @@ final class AppStore {
         await persistence.drain()
     }
 
+    /// Join the normal refresh queue, including its pause, mutation and retry guards.
+    func refreshCodexUsage(key: String) async -> UsageRefreshRequest.Result {
+        await waitUntilReady()
+        guard !isDemo, !isPaused, !isShuttingDown, !sessionOnly,
+              let account = accounts.first(where: {
+                  $0.enabled && $0.provider == .codex &&
+                      UsageRefreshRequest.key(id: $0.id, observedAt: snapshots[$0.id]?.observedAt) == key
+              })
+        else { return .unavailable }
+        let id = account.id
+        let previous = snapshots[id]?.observedAt
+        if !scheduler.activeIDs.contains(id) { refresh(force: true, only: id) }
+        await scheduler.waitUntilIdle(id: id)
+        if refreshPolicy.retryAllowedAt(id: id, now: Date()) != nil { return .cooldown }
+        guard accounts.contains(account), failures[id] == nil,
+              let date = snapshots[id]?.observedAt, date != previous else { return .failed }
+        return .updated
+    }
+
     func refresh(force: Bool = false, only accountID: String? = nil) {
         guard !isLoading, !isShuttingDown, !isDemo, !isPaused else { return }
         let selected = accounts.filter { $0.enabled && pendingAccountMutations[$0.id, default: 0] == 0 && !credentialRecovery.contains($0.id) && !redeemingResetAccounts.contains($0.id) && (accountID == nil || $0.id == accountID) }
@@ -198,8 +219,27 @@ final class AppStore {
                 let now = Date()
                 guard refreshPolicy.isDue(id: account.id, force: force, now: now) else { return }
                 let includeUsage = refreshPolicy.includesHistory(id: account.id, now: now)
+                var lock: CodexReadLock?
+                defer { withExtendedLifetime(lock) {} }
                 do {
-                    var snapshot = try await registry.provider(for: account.provider).read(configuration: account, includeHistory: includeUsage)
+                    // A standalone CLI read may have begun just before the app launched.
+                    var joined: AccountSnapshot?
+                    if account.provider == .codex && !sessionOnly {
+                        lock = try await CodexReadLock.acquire(directory: storageDirectory, id: account.id)
+                        let cache = try await persistence.codexCache(id: account.id)
+                        guard scheduler.isCurrent(id: account.id, generation: generation), accounts.contains(account) else { return }
+                        if let failure = cache.failure, failure.blocks(force: force, now: Date()) {
+                            refreshPolicy.restore(failure, id: account.id)
+                            failures[account.id] = AccountFailure(failure.providerError)
+                            return
+                        }
+                        if let saved = cache.snapshot, saved.observedAt > (snapshots[account.id]?.observedAt ?? .distantPast) {
+                            joined = saved
+                        }
+                    }
+                    var snapshot: AccountSnapshot
+                    if let joined { snapshot = joined }
+                    else { snapshot = try await registry.provider(for: account.provider).read(configuration: account, includeHistory: includeUsage) }
                     guard scheduler.isCurrent(id: account.id, generation: generation), accounts.contains(where: { $0 == account }) else { return }
                     try await mutate { [self] in
                         guard scheduler.isCurrent(id: account.id, generation: generation), accounts.contains(account) else { return }
@@ -215,20 +255,16 @@ final class AppStore {
                                                     includedHistory: false, unchanged: !force, now: Date())
                             return
                         }
-                        let identity = AccountIdentity.reconcile(snapshot, previous: snapshots[account.id], configuration: account)
-                        snapshot = QuotaPeriod.normalizing(identity.snapshot, previous: snapshots[account.id])
-                        // Each row keeps its login identity. Charts separate their series and
-                        // forecasts filter by identity, so a fallback key need not erase old history.
-                        if snapshot.dailyUsage.isEmpty, let previous = snapshots[account.id], previous.identity == snapshot.identity {
-                            snapshot.dailyUsage = previous.dailyUsage
+                        snapshot = AccountIdentity.preparing(snapshot, previous: snapshots[account.id], configuration: account)
+                        if joined == nil {
+                            do { try await persistence.saveObservation(snapshot) } catch { storageError = error.localizedDescription }
                         }
-                        do { try await persistence.saveObservation(snapshot) } catch { storageError = error.localizedDescription }
                         guard scheduler.isCurrent(id: account.id, generation: generation), accounts.contains(account) else { return }
                         snapshots[account.id] = snapshot; failures[account.id] = nil
                         resetAccountsAwaitingRefresh.remove(account.id)
                         let previous = history[account.id]?.last
                         history[account.id] = HistoryRetention.appending(snapshot, to: history[account.id] ?? [])
-                        refreshPolicy.succeeded(account: account, refreshSeconds: settings.refreshSeconds, includedHistory: includeUsage,
+                        refreshPolicy.succeeded(account: account, refreshSeconds: settings.refreshSeconds, includedHistory: includeUsage && joined == nil,
                                                 unchanged: !force && AccountRefreshPolicy.quotaUnchanged(from: previous, to: snapshot), now: Date())
                     }
                     guard scheduler.isCurrent(id: account.id, generation: generation), accounts.contains(account) else { return }
@@ -236,8 +272,14 @@ final class AppStore {
                 } catch is CancellationError { return }
                 catch {
                     guard scheduler.isCurrent(id: account.id, generation: generation), accounts.contains(where: { $0 == account }) else { return }
-                    refreshPolicy.failed(id: account.id, error: error, refreshSeconds: settings.refreshSeconds, now: Date(), provider: account.provider)
+                    let failedAt = Date()
+                    refreshPolicy.failed(id: account.id, error: error, refreshSeconds: settings.refreshSeconds, now: failedAt, provider: account.provider)
                     failures[account.id] = AccountFailure(error)
+                    if lock != nil {
+                        let failure = CodexReadFailure(error, policy: refreshPolicy, id: account.id, now: failedAt)
+                        do { try await persistence.saveCodexFailure(failure, id: account.id) }
+                        catch { storageError = error.localizedDescription }
+                    }
                 }
                 lastChecked = Date()
             }

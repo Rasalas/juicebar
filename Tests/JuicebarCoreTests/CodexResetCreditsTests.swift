@@ -15,7 +15,7 @@ final class CodexResetCreditsTests: XCTestCase {
         }
     }
     private func fixture(outcome: String = "reset", login: String = "fixture@example.invalid",
-                         postReadFails: Bool = false, unknownResponse: Bool = false, disconnectOnConsume: Bool = false) throws -> Fixture {
+                         postReadFails: Bool = false, unknownResponse: Bool = false, disconnectOnConsume: Bool = false, throttled: Bool = false) throws -> Fixture {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("juicebar-reset-\(UUID())")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
@@ -29,7 +29,7 @@ final class CodexResetCreditsTests: XCTestCase {
         ]
         let account: [String: Any] = ["account": ["type": "chatgpt", "email": login, "planType": "pro"]]
         let data: [String: Any] = ["before": before, "after": after, "account": account, "outcome": outcome,
-                                   "postReadFails": postReadFails, "unknownResponse": unknownResponse, "disconnectOnConsume": disconnectOnConsume]
+                                   "throttled": throttled, "postReadFails": postReadFails, "unknownResponse": unknownResponse, "disconnectOnConsume": disconnectOnConsume]
         try JSONSerialization.data(withJSONObject: data).write(to: directory.appendingPathComponent("fixture.json"))
         let script = directory.appendingPathComponent("codex-fixture")
         try """
@@ -48,6 +48,9 @@ final class CodexResetCreditsTests: XCTestCase {
             if method=='initialize': result={}
             elif method=='account/read': result=fixture['account']
             elif method=='account/rateLimits/read':
+                if fixture['throttled']:
+                    print(json.dumps({'id':request['id'],'error':{'code':429,'data':{'retryAfterSeconds':135}}}),flush=True)
+                    continue
                 if consumed and fixture['postReadFails']: sys.exit(0)
                 result=fixture['after'] if consumed else fixture['before']
             elif method=='account/rateLimitResetCredit/consume':
@@ -124,6 +127,16 @@ final class CodexResetCreditsTests: XCTestCase {
         }
         XCTAssertTrue(try f.requests().isEmpty)
     }
+    func testReadPreservesProviderCooldown() async throws {
+        let f = try fixture(throttled: true)
+        do {
+            _ = try await CodexProvider().read(configuration: f.configuration, includeHistory: false)
+            XCTFail("Expected cooldown")
+        } catch { XCTAssertEqual(error as? ProviderFailure, .rateLimited(135)) }
+        XCTAssertEqual(try f.requests().compactMap { $0["method"] as? String },
+                       ["initialize", "initialized", "account/read", "account/rateLimits/read"])
+    }
+
     func testRegularQuotaReadNeverRedeemsAndUsesTheConfiguredProfile() async throws {
         let f = try fixture()
         let snapshot = try await CodexProvider().read(configuration: f.configuration, includeHistory: false)

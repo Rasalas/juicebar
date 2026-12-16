@@ -56,9 +56,20 @@ public final class HistoryDatabase {
     private var insertsSincePrune: [String: Int] = [:]
     /// Thinning resumes at the second-to-last kept row, so a run continuing past the cutoff still collapses.
     private var thinnedFrom: [String: Double] = [:]
-    public init(path: String) throws {
-        if sqlite3_open(path, &database) != SQLITE_OK { throw ProviderFailure.unavailable(tr("Der lokale Verlauf konnte nicht geöffnet werden.")) }
+    public static var defaultDirectory: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("Juicebar", isDirectory: true)
+    }
+    public static func file(in directory: URL) -> URL { directory.appendingPathComponent("usage.sqlite") }
+
+    public init(path: String, readOnly: Bool = false) throws {
+        let flags = readOnly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE
+        guard sqlite3_open_v2(path, &database, flags, nil) == SQLITE_OK else {
+            throw ProviderFailure.unavailable(tr("Der lokale Verlauf konnte nicht geöffnet werden."))
+        }
         sqlite3_busy_timeout(database, 100)
+        // CLI readers share the live WAL but never create, migrate or prune the app database.
+        if readOnly { return }
         try execute("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS observations (id INTEGER PRIMARY KEY, account TEXT NOT NULL, time REAL NOT NULL, payload BLOB NOT NULL); CREATE INDEX IF NOT EXISTS observation_account_time ON observations(account,time); CREATE TABLE IF NOT EXISTS warnings (id TEXT PRIMARY KEY, time REAL NOT NULL, payload BLOB NOT NULL); CREATE TABLE IF NOT EXISTS preferences (id TEXT PRIMARY KEY, payload BLOB NOT NULL);")
         // Migrations are housekeeping only; a busy database retries on the next launch.
         try? migrate()
@@ -126,7 +137,7 @@ public final class HistoryDatabase {
         if kept.count >= 2 { thinnedFrom[account] = rows[kept[kept.count - 2]].time }
     }
     public func history(account: String, since: Date = .distantPast, limit: Int = 2000) throws -> [AccountSnapshot] {
-        let stmt = try statement("SELECT payload FROM observations WHERE account=? AND time>=? ORDER BY time DESC LIMIT ?")
+        let stmt = try statement("SELECT payload FROM observations WHERE account=? AND time>=? ORDER BY time DESC,id DESC LIMIT ?")
         defer { sqlite3_finalize(stmt) }
         bind(account, to: stmt, at: 1); sqlite3_bind_double(stmt, 2, since.timeIntervalSince1970)
         sqlite3_bind_int(stmt, 3, Int32(max(1, min(limit, HistoryRetention.maximumRows))))
@@ -261,6 +272,10 @@ public final class HistoryDatabase {
         thinnedFrom[id] = nil; insertsSincePrune[id] = nil
     }
     private func deleteHistory(_ id: String) throws {
+        let retry = try statement("DELETE FROM preferences WHERE id=?")
+        defer { sqlite3_finalize(retry) }
+        bind(CodexReadFailure.key(id), to: retry, at: 1)
+        guard sqlite3_step(retry) == SQLITE_DONE else { throw ProviderFailure.unavailable(tr("Verlauf konnte nicht entfernt werden.")) }
         let stmt = try statement("DELETE FROM observations WHERE account=?")
         defer { sqlite3_finalize(stmt) }; bind(id, to: stmt, at: 1)
         guard sqlite3_step(stmt) == SQLITE_DONE else { throw ProviderFailure.unavailable(tr("Verlauf konnte nicht entfernt werden.")) }

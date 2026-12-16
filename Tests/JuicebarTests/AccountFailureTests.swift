@@ -66,6 +66,38 @@ private final class FailureURLProtocol: URLProtocol {
         if !reached { throw ProviderFailure.timedOut }
     }
 
+    func testCLIRequestJoinsRunningAppRefreshAndRespectsCooldown() async throws {
+        let provider = HeldFailureProvider()
+        let (store, account) = try await fixture(provider)
+        let key = UsageRefreshRequest.key(id: account.id, observedAt: store.snapshots[account.id]?.observedAt)
+        store.refresh()
+        try await waitUntil { await provider.calls == 1 }
+        let joined = Task { await store.refreshCodexUsage(key: key) }
+        await Task.yield()
+        await provider.finish(.failure(ProviderFailure.rateLimited(120)))
+        let status = await joined.value
+        XCTAssertEqual(status, .cooldown)
+        let retry = await store.refreshCodexUsage(key: key)
+        XCTAssertEqual(retry, .cooldown)
+        let calls = await provider.calls
+        XCTAssertEqual(calls, 1)
+    }
+
+    func testCLIRefreshChannelPublishesTheSavedReading() async throws {
+        let provider = HeldFailureProvider()
+        let (store, account) = try await fixture(provider)
+        let observer = UsageRefreshRequest.observe { key in await store.refreshCodexUsage(key: key) }
+        defer { DistributedNotificationCenter.default().removeObserver(observer) }
+        let key = UsageRefreshRequest.key(id: account.id, observedAt: store.snapshots[account.id]?.observedAt)
+        let request = Task { await UsageRefreshRequest.send(pid: getpid(), key: key) }
+        try await waitUntil { await provider.calls == 1 }
+        let value = AccountSnapshot(configurationID: account.id, identity: "fixture", source: "fixture", benefitCount: 2)
+        await provider.finish(.success(value))
+        let result = await request.value
+        XCTAssertEqual(result, .updated)
+        XCTAssertEqual(store.snapshots[account.id]?.benefitCount, 2)
+    }
+
     func testRefreshKeepsFailureTypeAndLastValue() async throws {
         let (store, account) = try await fixture(FailureProvider(.network))
         let previous = store.snapshots[account.id]

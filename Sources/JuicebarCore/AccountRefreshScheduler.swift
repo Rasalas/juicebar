@@ -12,6 +12,7 @@ public final class AccountRefreshScheduler {
     private var queue: [String] = []
     private var pending: [String: Job] = [:]
     private var running: [String: (UUID, Task<Void, Never>)] = [:]
+    private var waiters: [String: [CheckedContinuation<Void, Never>]] = [:]
     private var generations: [String: UUID] = [:]
     public var onChange: ((Set<String>) -> Void)?
     public var activeIDs: Set<String> {
@@ -48,11 +49,22 @@ public final class AccountRefreshScheduler {
         queue.removeAll { $0 == id }
         // Keep cancelled work counted until the provider actually exits.
         running[id]?.1.cancel()
+        finishWaiters(id)
         onChange?(activeIDs)
     }
 
     public func cancelAll() {
         for id in Set(generations.keys).union(activeIDs) { invalidate(id: id) }
+    }
+
+    package func waitUntilIdle(id: String) async {
+        guard activeIDs.contains(id) else { return }
+        await withCheckedContinuation { waiters[id, default: []].append($0) }
+    }
+
+    private func finishWaiters(_ id: String) {
+        guard waiters[id] != nil, !activeIDs.contains(id) else { return }
+        waiters.removeValue(forKey: id)?.forEach { $0.resume() }
     }
 
     public func waitUntilIdle() async {
@@ -66,6 +78,7 @@ public final class AccountRefreshScheduler {
             let task = Task {
                 await job.operation()
                 self.running[id] = nil
+                self.finishWaiters(id)
                 self.drain()
             }
             running[id] = (job.generation, task)

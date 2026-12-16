@@ -56,6 +56,37 @@ open -n "$HOME/Applications/Juicebar.app" --args --demo
 
 Enable notifications explicitly in **Warnings → Enable**, or **Warnungen → Aktivieren**. macOS Focus and display-sharing settings can suppress banners and sounds even if a notification appears in Notification Center.
 
+## Codex usage in the terminal
+
+Juicebars 0.1.20 and later include the read-only Codex command. After updating in the app or installing the DMG, link the command once. The link follows future app updates. For a per-user installation, replace `/Applications/Juicebar.app` with `"$HOME/Applications/Juicebar.app"` or run `bash scripts/install-cli.sh "$HOME/Applications/Juicebar.app"` from the source checkout.
+
+```sh
+mkdir -p "$HOME/.local/bin"
+ln -s /Applications/Juicebar.app/Contents/MacOS/juicebars "$HOME/.local/bin/juicebars"
+export PATH="$HOME/.local/bin:$PATH"  # add to ~/.zshrc if needed
+juicebars --help
+juicebars usage --provider codex
+juicebars usage --offline --format json
+juicebars usage --refresh --format json
+```
+
+For a source checkout without installation, use `swift run juicebars usage`. The command uses the existing Codex login and Juicebars profile. With multiple enabled Codex accounts, specify a unique label, for example `--account "Personal"`. The optional `--source oauth` selects that same Codex integration. No separate token or CodexBar installation is needed. Credits are the personal Codex balance in Credits, independent of API organization costs. The CLI cannot spend a reset.
+
+- While Juicebars is running, ordinary calls only read its last saved observation. With the app closed, the CLI reads once from Codex and saves the result if the observation is missing or stale (currently older than 17 minutes).
+- `--refresh` requests an update even with fresh data. The running app handles the request, or the CLI performs it once if the app is closed. An older running app without CLI support returns `appUnavailable`. Concurrent requests share a read and provider cooldowns still apply. The CLI never launches the app or starts a polling loop.
+- `--offline` only reads the local cache, even when empty. It cannot be combined with `--refresh`.
+
+Read a fresh balance and inspect free resets with [jq](https://jqlang.org/). JSON timestamps use UTC. Check `freshness`, `observedAt`, `ageSeconds` and `error` before using a value.
+
+```sh
+juicebars usage --format json | jq -e 'select(.freshness == "fresh" and .error == null) | .credits.balance'
+juicebars usage --format json | jq '{freshness, error, resets: .resets}'
+juicebars usage --format json | jq '.resets.available[] | .expiresAt'
+juicebars usage --format json | jq '.limits[]? | {kind, usedPercent, resetsAt, stale}'
+```
+
+Unknown values are `null`. The provider may report more resets in `availableCount` than it lists. Check `resets.details` for missing, partial or stale data. Expired entries are excluded. If an update fails, the last observation stays available with an error and, when known, `retryAt`. Exit status is 0 for an available reading (including a marked stale one), 1 for a missing reading or error, and 2 for invalid arguments.
+
 ## Refresh screenshots
 
 On macOS with the Swift 6 toolchain and Python 3.9 or later:
