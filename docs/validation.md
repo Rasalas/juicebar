@@ -1,5 +1,13 @@
 # Validation status · 25 September 2026
 
+## Codex usage in Terminal, 17 December 2026
+
+Juicebars 0.1.20 (build 24, tag `v0.1.20` at `f4a2f1e`) passed macOS CI. Locally, 356 Swift tests passed with nine optional skips. All 22 Python tests and four release benchmarks passed. Checks included source and direct builds, the packaged CLI, English and German tray layouts with both scrollbar preferences, restart persistence and macOS 14 deployment targets. Runtime testing used macOS 27.0.1 on Apple Silicon. The offscreen AX tree was unavailable. VoiceOver interaction and macOS 14 runtime remain unverified.
+
+Apple notarized the app and DMG. Stapling, Gatekeeper, installer-copy verification, both checksums and the archive signature against the installed public key passed. Two signing checks completed unattended. An isolated Sparkle test host handled cancellation, a missing download and rejection of a modified archive with a mismatched EdDSA signature. The four draft and public downloads matched the original files byte for byte.
+
+The installed 0.1.19 updated to 0.1.20 using the app’s update buttons. Only the old process received the version-specific feed argument. The new app relaunched with the stable feed and unchanged automatic update settings. Five configuration groups stayed byte-identical, both usage caches retained their day counts and backup comparison accounted for all historical observations after retention and thinning. All enabled accounts had fresh data. The existing terminal link returned credits, limits and reset information from the updated app. The stable feed and downloads matched the tested candidate.
+
 ## Antigravity, Devin and menu bar filters, 13 December 2026
 
 Juicebars 0.1.19 (build 23, tag `v0.1.19` at `6bb9f8b`) passed 342 Swift tests with nine optional skips, 13 collector tests, nine validation-script tests and all four release benchmarks. The macOS CI job passed on the tagged commit. The first debug run exposed a race in a test that cancelled an import before its initial cache write had finished. It now waits for the first publish to return. A separate test still cancels a queued write and checks that the prior cache survives.
