@@ -1,5 +1,15 @@
 # Validation status · 25 September 2026
 
+## Profile sign-in and wrong-login warnings, 23 December 2026
+
+Juicebars 0.1.21 (build 25, tag `v0.1.21` at `afca198`) passed macOS CI; the merge `55f4c2e` has an identical tree. Locally, 361 Swift tests passed with nine optional skips. All 22 Python tests and four release benchmarks passed, along with tray layouts, restart persistence and the macOS 14 deployment target. The offscreen AX tree was unavailable. VoiceOver interaction and macOS 14 runtime remain unverified. Runtime testing used macOS 27 on Apple Silicon.
+
+A `.command` script with the structure the app generates and a stand-in executable ran in Terminal with the configured profile and prefilled email, then removed itself. The Sign in button itself was not used for a real provider login during validation.
+
+Apple notarized the app and DMG. Stapling, Gatekeeper, installer-copy verification, both checksums and the archive signature against the installed public key passed. Two signing checks completed unattended. The draft and public downloads matched the originals byte for byte. Updater code was unchanged, so cancellation, failed-download and modified-archive tests were not repeated.
+
+The installed 0.1.20 updated to 0.1.21 through the app's update buttons. Only the old process received the candidate feed argument; the new one runs with the stable feed. Accounts, settings and three other configuration groups stayed byte-identical. Both usage caches retained their day counts. Of 7,326 backed-up observations, 89 older than 30 days and 150 redundant unchanged polls were removed by normal retention; none were missing otherwise. All enabled accounts except Devin's passive local cache returned fresh data. The stable feed serves the tested archive.
+
 ## Codex usage in Terminal, 17 December 2026
 
 Juicebars 0.1.20 (build 24, tag `v0.1.20` at `f4a2f1e`) passed macOS CI. Locally, 356 Swift tests passed with nine optional skips. All 22 Python tests and four release benchmarks passed. Checks included source and direct builds, the packaged CLI, English and German tray layouts with both scrollbar preferences, restart persistence and macOS 14 deployment targets. Runtime testing used macOS 27.0.1 on Apple Silicon. The offscreen AX tree was unavailable. VoiceOver interaction and macOS 14 runtime remain unverified.
