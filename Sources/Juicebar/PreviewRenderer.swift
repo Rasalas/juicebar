@@ -243,6 +243,25 @@ import JuicebarCore
             }
         }
         store.editSettings { $0 = MonitorSettings() }
+        // Two profiles signed in to one login, then a profile with the wrong email.
+        let sharedStore = AppStore(demo: true)
+        var second = sharedStore.snapshots["demo-claude"]!
+        second.configurationID = "demo-work"
+        sharedStore.accounts = [AccountConfiguration(id: "demo-claude", provider: .claude),
+                                AccountConfiguration(id: "demo-work", provider: .claude, label: "Claude Work", profileDirectory: "~/.claude_work")]
+        sharedStore.snapshots["demo-work"] = second
+        let shared = TrayView(store: sharedStore, maximumHeight: 1000).environment(\.colorScheme, .dark).background(Color(nsColor: .windowBackgroundColor))
+        try renderView(shared, size: NSHostingView(rootView: shared).fittingSize, appearance: NSAppearance(named: .darkAqua)!,
+                       to: directory.appendingPathComponent("shared-login-\(Localization.language).png"))
+        sharedStore.accounts[1].loginEmail = "work@example.com"
+        sharedStore.snapshots["demo-work"]?.loginKey = AccountIdentity.loginKey("me@example.com")
+        sharedStore.accounts[0].loginEmail = "me@example.com"
+        sharedStore.snapshots["demo-claude"]?.loginKey = AccountIdentity.loginKey("me@example.com")
+        try renderView(shared, size: NSHostingView(rootView: shared).fittingSize, appearance: NSAppearance(named: .darkAqua)!,
+                       to: directory.appendingPathComponent("wrong-login-\(Localization.language).png"))
+        try renderView(AccountEditor(store: sharedStore, configuration: sharedStore.accounts[1]).background(Color(nsColor: .windowBackgroundColor)),
+                       size: NSSize(width: 600, height: 780), appearance: NSAppearance(named: .darkAqua)!,
+                       to: directory.appendingPathComponent("claude-editor-\(Localization.language).png"))
         let light = TrayView(store: store, maximumHeight: 1000).environment(\.colorScheme, .light).background(Color(nsColor: .windowBackgroundColor))
         NSApp.appearance = NSAppearance(named: .aqua)
         try renderView(light, size: NSHostingView(rootView: light).fittingSize, appearance: NSAppearance(named: .aqua)!,

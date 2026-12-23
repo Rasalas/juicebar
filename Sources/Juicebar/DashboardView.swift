@@ -201,6 +201,7 @@ struct AccountCard: View {
                         Text(lastValueText(snapshot.observedAt, now: store.now)).font(.caption.weight(.medium)).foregroundStyle(.secondary)
                     }
                 }
+                LoginIssueNotice(store: store, account: account)
                 if let failure = store.failures[account.id] {
                     AccountFailureView(store: store, account: account, failure: failure)
                 }

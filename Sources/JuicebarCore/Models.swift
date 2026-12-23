@@ -79,13 +79,19 @@ public struct AccountConfiguration: Identifiable, Codable, Equatable, Sendable {
     public var monthlyBudget: Double?
     public var useLocalCredentials: Bool
     public var workSchedule: WorkSchedule?
+    /// Email the user expects this CLI profile to be signed in with.
+    public var loginEmail: String?
     public init(id: String = UUID().uuidString, provider: ProviderKind, label: String = "", enabled: Bool = true,
                 executablePath: String = "", profileDirectory: String = "", monthlyBudget: Double? = nil,
-                useLocalCredentials: Bool = true, workSchedule: WorkSchedule? = nil) {
+                useLocalCredentials: Bool = true, workSchedule: WorkSchedule? = nil, loginEmail: String? = nil) {
         self.id = id; self.provider = provider; self.label = label; self.enabled = enabled
         self.executablePath = executablePath; self.profileDirectory = profileDirectory
         self.monthlyBudget = monthlyBudget; self.useLocalCredentials = useLocalCredentials
-        self.workSchedule = workSchedule
+        self.workSchedule = workSchedule; self.loginEmail = loginEmail
+    }
+    public var expectedLogin: String? {
+        guard let email = loginEmail?.trimmingCharacters(in: .whitespacesAndNewlines), !email.isEmpty else { return nil }
+        return email
     }
     public var displayName: String { label.isEmpty ? provider.name : label }
 }
@@ -268,6 +274,8 @@ public struct AccountSnapshot: Codable, Equatable, Sendable {
     public var money: [MoneyMetric]
     public var dailyUsage: [UsageDay]
     public var notice: String?
+    /// Hash of the signed-in email, never the address itself.
+    public var loginKey: String?
     public init(configurationID: String, identity: String, plan: String = "", observedAt: Date = Date(),
                 source: String, windows: [QuotaWindow] = [], benefits: [ResetBenefit] = [], benefitCount: Int? = nil,
                 benefitsChecked: Bool = false, money: [MoneyMetric] = [], dailyUsage: [UsageDay] = [], notice: String? = nil) {

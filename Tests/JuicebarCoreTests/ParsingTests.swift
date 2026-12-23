@@ -96,6 +96,50 @@ final class ParsingTests: XCTestCase {
         XCTAssertThrowsError(try HTTPTransport.decode(oversized)) { XCTAssertEqual($0 as? ProviderFailure, .invalidData(tr("Die Anbieterantwort ist zu groß."))) }
     }
 
+    func testAccountsSharingOneLoginAreReported() {
+        let main = AccountConfiguration(id: "main", provider: .claude)
+        var work = AccountConfiguration(id: "work", provider: .claude, profileDirectory: "~/.claude_work")
+        let codex = AccountConfiguration(id: "cx", provider: .codex)
+        func snapshots(work identity: String) -> [String: AccountSnapshot] {
+            ["main": .init(configurationID: "main", identity: "login-a", source: "test"),
+             "work": .init(configurationID: "work", identity: identity, source: "test"),
+             "cx": .init(configurationID: "cx", identity: "login-a", source: "test")]
+        }
+        func shared(_ account: AccountConfiguration, _ snapshots: [String: AccountSnapshot]) -> [String] {
+            guard case .shared(let others)? = AccountIdentity.loginIssue(for: account, accounts: [main, work, codex], snapshots: snapshots) else { return [] }
+            return others.map(\.id)
+        }
+        XCTAssertEqual(shared(main, snapshots(work: "login-a")), ["work"])
+        XCTAssertEqual(shared(work, snapshots(work: "login-a")), ["main"])
+        XCTAssertEqual(shared(codex, snapshots(work: "login-a")), [])
+        XCTAssertEqual(shared(main, snapshots(work: "login-b")), [])
+        XCTAssertEqual(shared(work, snapshots(work: AccountIdentity.fallback(for: work))), [])
+        XCTAssertEqual(shared(main, [:]), [])
+        work.enabled = false
+        XCTAssertEqual(shared(main, snapshots(work: "login-a")), [])
+        XCTAssertEqual(shared(work, snapshots(work: "login-a")), [])
+    }
+
+    func testExpectedEmailRevealsWrongLogin() throws {
+        let main = AccountConfiguration(id: "main", provider: .codex)
+        var work = AccountConfiguration(id: "work", provider: .codex, loginEmail: " Work@Example.invalid ")
+        func read(_ account: AccountConfiguration, _ email: String?) throws -> AccountSnapshot {
+            try ProviderParsing.codex(["rateLimits": ["primary": ["usedPercent": 10]]], configuration: account, account: ["account": email.map { ["email": $0] } ?? [:]])
+        }
+        func issue(_ account: AccountConfiguration, main mainEmail: String, work workEmail: String?) throws -> LoginIssue? {
+            AccountIdentity.loginIssue(for: account, accounts: [main, work], snapshots: ["main": try read(main, mainEmail), "work": try read(work, workEmail)])
+        }
+        XCTAssertNil(try issue(work, main: "me@example.invalid", work: "work@example.invalid"))
+        XCTAssertEqual(try issue(work, main: "me@example.invalid", work: "me@example.invalid"), .unexpected("Work@Example.invalid"))
+        XCTAssertNil(try issue(work, main: "me@example.invalid", work: nil), "An unreadable login proves nothing")
+        // The profile with the confirmed login is fine; only the other one is flagged.
+        XCTAssertNil(try issue(work, main: "work@example.invalid", work: "work@example.invalid"))
+        XCTAssertEqual(try issue(main, main: "work@example.invalid", work: "work@example.invalid"), .shared([work]))
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(read(work, "work@example.invalid")), as: UTF8.self).contains("work@"))
+        work.loginEmail = "  "
+        XCTAssertNil(work.expectedLogin)
+    }
+
     func testUnreadableLoginKeepsKnownIdentityAndHistory() throws {
         let codex = AccountConfiguration(id: "cx", provider: .codex)
         let limits: [String: Any] = ["rateLimits": ["primary": ["usedPercent": 10]]]

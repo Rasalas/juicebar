@@ -173,6 +173,7 @@ private struct TrayAccountView: View {
                     Text(lastValueText(snapshot.observedAt, now: now)).font(.caption).foregroundStyle(.secondary)
                 }
             }
+            LoginIssueNotice(store: store, account: account)
             if let failure = row.failure {
                 AccountFailureView(store: store, account: account, failure: failure)
             }

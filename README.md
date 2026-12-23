@@ -19,6 +19,7 @@ Juicebars is open source. Direct downloads and updates are free. Mac App Store d
 - Optional SSH sources using existing host aliases. The remote collector returns usage metadata, not conversations.
 - A theoretical API-cost equivalent based on model-specific token types and published standard prices. Confirmed alpha-model aliases are resolved retrospectively. Usage without a logged estimate or known model price stays unpriced.
 - Redeem a Codex reset credit from Reset credits, with confirmation before spending it.
+- Sign in to Codex or Claude for a specific profile from Accounts. Add the expected email to get a warning when a profile uses another login. Two accounts sharing one login are flagged as well.
 - Multiple accounts, provider error isolation, request timeouts and backoff. No analytics or advertising.
 
 The interface supports English and German, follows the system language and offers an override in Settings. Confirmed names and API prices update through a signed data catalog.

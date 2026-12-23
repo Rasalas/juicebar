@@ -62,6 +62,16 @@ T3 akzeptiert Grants mit nichtnegativem `resets_left`, ignoriert pausierte/nicht
 
 T3 liest dafür `.credentials.json` im Claude-Konfigurationsverzeichnis, deaktiviert diesen Weg auf macOS ausdrücklich wegen Keychain-Speicherung. Das ist kein Beleg dafür, dass jeder macOS-Login eine solche Datei besitzt. Eine native Anwendung benötigt einen ausdrücklich gewählten Zugang oder einen manuellen Angebotseintrag. Scheitert dieser optionale Abruf, dürfen normale Quoten weiter funktionieren; "unbekannt" statt "keine Angebote" anzeigen. Einlösen ist eine separate schreibende Aktion und gehört nicht in den Lese-Collector. [T3 Reset-Adapter](https://github.com/pingdotgg/t3code/blob/d06f0ff1048d42a156824765316c5a2dc54f5bca/apps/server/src/provider/Layers/claudeResetCredits.ts)
 
+Nachgeprüft am 23. Dezember 2026 mit Claude Code 2.1.353: Die CLI kennt Reset-Gutschriften (`/limit-reset`), und `get_usage` enthält inzwischen den Schlüssel `cedar_ember`. Dessen Wert war bei einem Max-Login `null`; auch die Textausgabe von `claude -p "/usage"` nannte keine Gutschriften. Ob `null` „keine“ oder „nicht abgefragt“ bedeutet, ist nicht belegt. Juicebars zeigt deshalb weiter keine Anzahl an. `/limit-reset` niemals zum Auslesen aufrufen, da der Befehl eine Gutschrift einlösen kann.
+
+## Claude: Tarif und Anmeldung
+
+Der Multiplikator stammt aus `userRateLimitTier` bzw. `organizationRateLimitTier` in der `.claude.json` des Profils und beschreibt die Anmeldung, nicht den Kontonamen in Juicebars. Befristete Kontingent-Aktionen sind darin nicht belegt. Haben zwei aktive Codex- oder Claude-Konten dieselbe bestätigte Identität, weist die Oberfläche darauf hin. Fallback-Identitäten lösen den Hinweis nicht aus.
+
+Pro Codex- und Claude-Konto lässt sich eine erwartete Anmelde-E-Mail hinterlegen. Der Vergleich nutzt `account.email` aus `account/read` bzw. `oauthAccount.emailAddress`; Snapshots speichern davon nur einen Hash. Weicht sie ab, erscheint eine Warnung. Eine nicht lesbare E-Mail löst keine aus. Zwei Organisationen unter derselben E-Mail unterscheidet dieser Vergleich nicht.
+
+„Anmelden …“ öffnet ein temporäres, nur für den Benutzer lesbares `.command`-Skript im Terminal, das `claude auth login` (mit `--email`, falls hinterlegt) oder `codex login` für das konfigurierte Profil ausführt. Das Skript löscht sich am Ende selbst; daran erkennt Juicebars das Ende und ruft das Konto neu ab. Die Anmeldung bleibt vollständig bei der CLI. `--email` füllt nur die Anmeldeseite vor und erzwingt kein Konto.
+
 ## OpenCode Go
 
 ```http
@@ -106,7 +116,7 @@ Netzwerkfehler und Timeouts bieten einen erneuten Abruf an. Der vorhandene Sched
 
 Reine Änderungen an Kontoname, Budget, Arbeitszeit oder Aktivierung behalten eine laufende Sperrfrist und den zugehörigen Fehler bei. In-flight-Ergebnisse werden dabei weiterhin entwertet. Erst eine Änderung der konfigurierten Anmeldequelle oder des gespeicherten Schlüssels setzt diese kontoabhängige Abrufpolitik zurück.
 
-Bei CLI-Anmeldefehlern stammt der kopierbare Befehl aus `CLISetupHelp.loginCommand(for:)`, einschließlich des konfigurierten Executables und Profilverzeichnisses mit Shell-Quoting. Es wird kein Login gestartet. Fehlendes Executable und notwendige Einrichtung führen zur Kontokonfiguration. Nicht unterstützte Quellen und ungültige Daten bieten Konfiguration und Anbieterseite an, ohne einen Credential-Fehler zu behaupten. Deaktivieren ist keine vorgeschlagene Lösung für vorübergehende Fehler.
+Bei CLI-Anmeldefehlern stammt der kopierbare Befehl aus `CLISetupHelp.loginCommand(for:)`, einschließlich des konfigurierten Executables und Profilverzeichnisses mit Shell-Quoting. Ein Login startet nur über „Anmelden …“, nie automatisch. Fehlendes Executable und notwendige Einrichtung führen zur Kontokonfiguration. Nicht unterstützte Quellen und ungültige Daten bieten Konfiguration und Anbieterseite an, ohne einen Credential-Fehler zu behaupten. Deaktivieren ist keine vorgeschlagene Lösung für vorübergehende Fehler.
 
 Wenn Claude keine Abo-Limits meldet oder `get_usage` nicht unterstützt, bleibt der Fehler als nicht unterstützte Quelle eingestuft. Die Fehlerkarte bietet zusätzlich den profilbezogenen Anmeldebefehl zum Kopieren an und beschreibt ihn als Hilfe für den Fall, dass eine erneute Anmeldung nötig ist. Fehlende Limits allein belegen keine abgelaufene Anmeldung.
 
