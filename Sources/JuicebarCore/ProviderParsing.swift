@@ -1,5 +1,11 @@
 import Foundation
 
+/// A CLI profile that is probably signed in to the wrong account.
+public enum LoginIssue: Equatable, Sendable {
+    case unexpected(String)
+    case shared([AccountConfiguration])
+}
+
 /// CLIs name the login only when their account data is readable. The fallback must never count as an account switch.
 public enum AccountIdentity {
     public static func fallback(for configuration: AccountConfiguration) -> String {
@@ -14,6 +20,28 @@ public enum AccountIdentity {
             result.dailyUsage = previous.dailyUsage
         }
         return result
+    }
+
+    public static func loginKey(_ email: String?) -> String? {
+        guard let email = email?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !email.isEmpty else { return nil }
+        return stableID("email|\(email)")
+    }
+
+    public static func loginIssue(for account: AccountConfiguration, accounts: [AccountConfiguration], snapshots: [String: AccountSnapshot]) -> LoginIssue? {
+        guard account.enabled, [.codex, .claude].contains(account.provider) else { return nil }
+        if let expected = account.expectedLogin, let actual = snapshots[account.id]?.loginKey {
+            // A confirmed login is right, even if another profile shares it by mistake.
+            return loginKey(expected) == actual ? nil : .unexpected(expected)
+        }
+        let others = sharingLogin(with: account, accounts: accounts, snapshots: snapshots)
+        return others.isEmpty ? nil : .shared(others)
+    }
+
+    /// Other enabled accounts whose CLI profile is signed in to the same login. Fallback identities prove nothing and never match.
+    static func sharingLogin(with account: AccountConfiguration, accounts: [AccountConfiguration], snapshots: [String: AccountSnapshot]) -> [AccountConfiguration] {
+        guard account.enabled, [.codex, .claude].contains(account.provider),
+              let identity = snapshots[account.id]?.identity, identity != fallback(for: account) else { return [] }
+        return accounts.filter { $0.id != account.id && $0.enabled && $0.provider == account.provider && snapshots[$0.id]?.identity == identity }
     }
 
     /// Keeps the known login when only the fallback was readable. History belongs to another login only if both identities are real.
@@ -89,10 +117,12 @@ public enum ProviderParsing {
         guard !windows.isEmpty || inventory != nil || !money.isEmpty else {
             throw ProviderFailure.unsupported(tr("Für diese Anmeldung sind keine Abo-Limits verfügbar. Für API-Kosten ein API-Konto hinzufügen."))
         }
-        return AccountSnapshot(configurationID: configuration.id, identity: identityValue.map { stableID("codex|\($0)") } ?? AccountIdentity.fallback(for: configuration),
+        var snapshot = AccountSnapshot(configurationID: configuration.id, identity: identityValue.map { stableID("codex|\($0)") } ?? AccountIdentity.fallback(for: configuration),
                                plan: PlanLabels.codex(rawAccount["planType"] as? String ?? (payload["rateLimits"] as? [String: Any])?["planType"] as? String), observedAt: now, source: "Codex App Server",
                                windows: windows, benefits: benefits, benefitCount: count,
                                benefitsChecked: inventory?["credits"] is [[String: Any]], money: money)
+        snapshot.loginKey = AccountIdentity.loginKey(rawAccount["email"] as? String)
+        return snapshot
     }
 
     public static func claude(_ payload: [String: Any], configuration: AccountConfiguration, now: Date = Date()) throws -> AccountSnapshot {

@@ -6,6 +6,7 @@ Juicebars stores usage information on your Mac. It has no analytics, advertising
 
 - Subscription quotas through the Codex, Claude Code and Antigravity CLIs and supported provider endpoints. These tools may contact their providers using your existing login.
 - Accounts can suggest Antigravity and Devin based on installation metadata and cache filenames. Saving an enabled account starts usage checks. Antigravity can use T3 Code's installed executable. Juicebars does not read or copy Google credentials or T3 Code login profiles.
+- The email of the signed-in Codex or Claude account, to warn about a wrong sign-in. Quota snapshots keep only a hash of it. The Sign in button runs the provider's own CLI sign-in in Terminal.
 - Devin's local CLI status cache contains account data. Juicebars uses the last observation time, plan, limits and resets, and hashes user and team identifiers to distinguish logins. It does not retain the raw status, read Devin credentials or contact Devin.
 - Local Codex, Claude Code, OpenCode, Pi, Gemini CLI, Cline, Roo Code, Kilo and Qwen Code logs and databases, including additional log folders you configure, to extract timestamps, model identifiers, token counts and reported costs. The parser reads log files containing conversations, but does not retain or upload conversation text.
 - Claude's statistics cache to recover aggregate days when detailed logs are unavailable.
@@ -15,7 +16,7 @@ Keys entered into Juicebars are stored in the macOS Keychain. OpenCode can use a
 
 ## What is stored
 
-Settings, configured account labels, additional log folder paths and SSH hosts, quota snapshots, warning history and usage metadata are stored under `~/Library/Application Support/Juicebar`. Usage caches retain up to 90 days of metadata; quota storage keeps about 1,200 snapshots per account and warning history 180 days. These files can include model names, source paths and opaque message identifiers. They should not be attached to public issues.
+Settings, configured account labels, optional sign-in emails you enter, additional log folder paths and SSH hosts, quota snapshots, warning history and usage metadata are stored under `~/Library/Application Support/Juicebar`. Usage caches retain up to 90 days of metadata; quota storage keeps about 1,200 snapshots per account and warning history 180 days. These files can include model names, source paths and opaque message identifiers. They should not be attached to public issues.
 
 Original CLI logs are never modified. Removing Juicebars does not remove these application-support files or Keychain items automatically.
 

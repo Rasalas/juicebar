@@ -60,6 +60,7 @@ final class AppStore {
     @ObservationIgnored private var startupSettingsEdits: [(inout MonitorSettings) -> Void] = []
     @ObservationIgnored private var resetTasks: [UUID: Task<CodexResetResult, Error>] = [:]
     @ObservationIgnored private var notificationTasks: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var signInTasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var isShuttingDown = false
     @ObservationIgnored private var durableSettings = MonitorSettings()
     @ObservationIgnored private var credentialRecovery: Set<String> = []
@@ -178,6 +179,7 @@ final class AppStore {
     func shutDown() async {
         isShuttingDown = true
         stop()
+        for task in signInTasks.values { task.cancel() }
         await waitUntilReady()
         await scheduler.waitUntilIdle()
         await activityTask?.value
@@ -575,6 +577,29 @@ final class AppStore {
             let resets = manualResets.filter { $0.id != id }
             try await persistence.writeConfiguration(.manualResets(resets)); manualResets = resets
         } } catch { storageError = error.localizedDescription }
+    }
+    /// Returns a message if Terminal could not be opened. Completion is followed in the background.
+    func signIn(_ account: AccountConfiguration, open: @MainActor (URL) -> Bool = { NSWorkspace.shared.open($0) }) async -> String? {
+        guard !isDemo, !isShuttingDown else { return nil }
+        let script: URL
+        do {
+            script = try CLISignIn.makeScript(for: account)
+            guard open(script) else {
+                try? FileManager.default.removeItem(at: script)
+                return tr("Das Terminal konnte nicht geöffnet werden.")
+            }
+        } catch { return error.localizedDescription }
+        signInTasks[account.id]?.cancel()
+        signInTasks[account.id] = Task { [weak self] in
+            defer { try? FileManager.default.removeItem(at: script) }
+            let deadline = ContinuousClock.now.advanced(by: CLISignIn.timeout)
+            while FileManager.default.fileExists(atPath: script.path), ContinuousClock.now < deadline {
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
+            self?.refresh(force: true, only: account.id)
+        }
+        return nil
     }
     func openAccount(_ account: AccountConfiguration) { NSWorkspace.shared.open(account.provider.accountURL) }
     func snooze() {

@@ -66,6 +66,24 @@ private final class FailureURLProtocol: URLProtocol {
         if !reached { throw ProviderFailure.timedOut }
     }
 
+    func testFinishedSignInRefreshesTheAccount() async throws {
+        let provider = FailureProvider(.authentication)
+        let (store, account) = try await fixture(provider)
+        var signedIn = account; signedIn.executablePath = "/usr/bin/true"
+        var script: URL?
+        let message = await store.signIn(signedIn) { script = $0; return true }
+        XCTAssertNil(message)
+        let url = try XCTUnwrap(script)
+        try await Task.sleep(for: .milliseconds(50))
+        let before = await provider.calls
+        XCTAssertEqual(before, 0)
+        try FileManager.default.removeItem(at: url)
+        try await waitUntil { await provider.calls == 1 }
+        let failed = await store.signIn(signedIn) { script = $0; return false }
+        XCTAssertNotNil(failed)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: script!.path))
+    }
+
     func testCLIRequestJoinsRunningAppRefreshAndRespectsCooldown() async throws {
         let provider = HeldFailureProvider()
         let (store, account) = try await fixture(provider)

@@ -510,6 +510,7 @@ struct AccountFailureView: View {
                     }
                 }.disabled(!state.canRetry)
             case .copyLogin(let command):
+                SignInButton(store: store, account: account).disabled(state.isRunning)
                 Button(copied ? tr("Kopiert") : tr("Befehl kopieren")) {
                     NSPasteboard.general.clearContents(); NSPasteboard.general.setString(command, forType: .string); copied = true
                 }.disabled(state.isRunning)
@@ -549,6 +550,45 @@ private struct OpenCodeMark: View {
                 path.addRect(CGRect(x: 67.5, y: 37.5, width: 240, height: 300), transform: transform)
                 path.addRect(CGRect(x: 127.5, y: 97.5, width: 120, height: 180), transform: transform)
             }.fill(Color.primary.opacity(0.86), style: FillStyle(eoFill: true))
+        }
+    }
+}
+
+/// Opens the CLI sign-in for this account's profile and refreshes it afterwards.
+struct SignInButton: View {
+    let store: AppStore
+    let account: AccountConfiguration
+    @State private var error: String?
+    var body: some View {
+        if CLISignIn.isSupported(account) {
+            Button(tr("Anmelden …")) { Task { error = await store.signIn(account) } }
+                .disabled(store.isDemo).help(tr("Öffnet die Anmeldung der CLI im Terminal."))
+                .accessibilityLabel(tr("{0} anmelden", account.displayName))
+                .alert(tr("Anmeldung nicht möglich"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+                    Button(tr("OK")) { error = nil }
+                } message: { Text(error ?? "") }
+        }
+    }
+}
+
+/// Plan and limits belong to the login, not to the account's name in Juicebars.
+struct LoginIssueNotice: View {
+    let store: AppStore
+    let account: AccountConfiguration
+    var body: some View {
+        if let issue = AccountIdentity.loginIssue(for: account, accounts: store.accounts, snapshots: store.snapshots) {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(text(issue), systemImage: "person.crop.circle.badge.exclamationmark")
+                    .foregroundStyle(Palette.warning).fixedSize(horizontal: false, vertical: true)
+                    .help(tr("Bei der CLI-Anmeldung zählt das Konto, das im Browser aktiv ist. Vor dem Anmelden dort das richtige Konto wählen."))
+                SignInButton(store: store, account: account).buttonStyle(JuiceButtonStyle())
+            }.font(.subheadline)
+        }
+    }
+    private func text(_ issue: LoginIssue) -> String {
+        switch issue {
+        case .unexpected(let email): tr("Falsch angemeldet: Erwartet wird {0}. Die Werte gehören zu einem anderen Konto.", email)
+        case .shared(let others): tr("Gleiche Anmeldung wie {0}. Beide zeigen dasselbe Abo.", others.map(\.displayName).joined(separator: ", "))
         }
     }
 }

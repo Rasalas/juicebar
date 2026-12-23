@@ -44,10 +44,12 @@ struct AccountsView: View {
                                 }
                             }
                             Spacer()
+                            SignInButton(store: store, account: account)
                             Button(tr("Bearbeiten")) { editing = account }
                             Menu { Button(tr("Konto entfernen"), role: .destructive) { removing = account } } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).fixedSize()
                                 .accessibilityLabel(tr("Weitere Aktionen für {0}", account.displayName)).help(tr("Weitere Aktionen"))
                         }
+                        LoginIssueNotice(store: store, account: account)
                         // Disabled accounts are absent from the tray, but still need credential recovery.
                         if let failure = store.failures[account.id] {
                             AccountFailureView(store: store, account: account, failure: failure)
@@ -107,7 +109,13 @@ struct AccountEditor: View {
                     WorkScheduleEditor(schedule: $configuration.workSchedule)
                 }
                 if configuration.provider == .codex || configuration.provider == .claude {
-                    CLISetupHelp(configuration: configuration)
+                    TextField(tr("Anmelde-E-Mail"), text: Binding(get: { configuration.loginEmail ?? "" }, set: { configuration.loginEmail = $0.isEmpty ? nil : $0 }),
+                              prompt: Text(tr("Optional")))
+                    Text(configuration.provider == .claude
+                         ? tr("Wird bei der Anmeldung vorausgefüllt. Juicebars warnt, wenn dieses Profil mit einer anderen E-Mail angemeldet ist.")
+                         : tr("Juicebars warnt, wenn dieses Profil mit einer anderen E-Mail angemeldet ist."))
+                        .font(.caption).foregroundStyle(.secondary)
+                    CLISetupHelp(store: store, configuration: configuration)
                     DisclosureGroup(tr("Erweiterte Einrichtung")) {
                         TextField(tr("CLI-Pfad"), text: $configuration.executablePath, prompt: Text(tr("Automatisch erkennen")))
                         TextField(tr("Profilordner"), text: $configuration.profileDirectory, prompt: Text(tr("Standardprofil")))
@@ -186,7 +194,7 @@ struct AccountEditor: View {
         }
         .onChange(of: configuration.provider) { _, provider in
             secret = ""; budget = ""; removeKeyOnSave = false
-            configuration.executablePath = ""; configuration.profileDirectory = ""
+            configuration.executablePath = ""; configuration.profileDirectory = ""; configuration.loginEmail = nil
             if provider != .codex && provider != .claude && provider != .opencodeGo { configuration.workSchedule = nil }
         }
     }
@@ -212,6 +220,7 @@ struct OpenCodeSetupHelp: View {
 }
 
 struct CLISetupHelp: View {
+    let store: AppStore
     let configuration: AccountConfiguration
     @State private var copied = false
     static func loginCommand(for configuration: AccountConfiguration) -> String? {
@@ -229,12 +238,14 @@ struct CLISetupHelp: View {
         else {
             prefix = defaults.variable + "=" + shellWord(NSString(string: configuration.profileDirectory).expandingTildeInPath) + " "
         }
-        return prefix + shellWord(executable) + defaults.arguments
+        // Only Claude Code can prefill the address.
+        let email = configuration.provider == .claude ? configuration.expectedLogin.map { " --email=" + shellWord($0) } ?? "" : ""
+        return prefix + shellWord(executable) + defaults.arguments + email
     }
     /// Quote literal paths, expanding only the same leading tilde as the provider process.
     /// Shell substitutions, quotes and newlines in a configured path must stay data.
-    private static func shellWord(_ value: String) -> String {
-        let safe = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./-")
+    static func shellWord(_ value: String) -> String {
+        let safe = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./-@")
         if !value.isEmpty && value.unicodeScalars.allSatisfy({ safe.contains($0) }) { return value }
         return "'" + value.replacingOccurrences(of: "'", with: "'\"'\"'") + "'"
     }
@@ -249,11 +260,12 @@ struct CLISetupHelp: View {
         VStack(alignment: .leading, spacing: 10) {
             Label(installed ? tr("CLI auf diesem Mac gefunden") : tr("CLI noch nicht gefunden"), systemImage: installed ? "checkmark.circle" : "terminal")
                 .font(.subheadline.weight(.medium))
-            Text(tr("1. CLI installieren, falls sie noch fehlt. 2. Im Terminal anmelden. 3. Hier speichern. Juicebars prüft die Verbindung automatisch."))
+            Text(tr("1. CLI installieren, falls sie noch fehlt. 2. Anmelden wählen; das Terminal öffnet die Anmeldung im Browser. 3. Hier speichern. Juicebars prüft die Verbindung automatisch."))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Text(command).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
+                SignInButton(store: store, account: configuration).disabled(!installed)
                 Button(copied ? tr("Kopiert") : tr("Befehl kopieren")) {
                     NSPasteboard.general.clearContents(); NSPasteboard.general.setString(command, forType: .string); copied = true
                 }

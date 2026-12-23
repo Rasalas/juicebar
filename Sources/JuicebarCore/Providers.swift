@@ -70,6 +70,7 @@ public struct ClaudeProvider: UsageProvider {
                 if let id = account["accountUuid"] as? String {
                     snapshot.identity = stableID("claude|\(id)|\(account["organizationUuid"] as? String ?? "")")
                 }
+                snapshot.loginKey = AccountIdentity.loginKey(account["emailAddress"] as? String)
                 let tier = account["userRateLimitTier"] as? String ?? account["organizationRateLimitTier"] as? String
                 snapshot.plan = PlanLabels.claude(snapshot.plan, tier: tier)
             }
